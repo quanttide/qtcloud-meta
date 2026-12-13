@@ -232,7 +232,7 @@ EXTRACT_PROMPT = """
 
 ## 日常维护任务
 
-1. 动笔前读父仓库的 AGENTS.md 与 CONTRIBUTING.md，按《量潮科技文档格式章程》写作；
+1. 动笔前读父仓库的 AGENTS.md 与 CONTRIBUTING.md，按《量潮文档格式章程》写作；
 1. 改完自查三处：`index.md` 的全局描述、用户指南的过程、本文件的细节是否一致；
 1. 在本子模块内提交：先 `git status` 与 `git diff` 核对全量变更，只提交本次相关路径，提交信息用 `docs:` 前缀加中文说明；
 1. 推送子模块时若处于分离头指针，用 `git push origin HEAD:main`；
