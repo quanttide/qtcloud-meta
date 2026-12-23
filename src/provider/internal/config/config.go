@@ -35,6 +35,14 @@ type Config struct {
 	// CategoriesKey 是标准范畴对象的键，与主数据共用同一驱动与路径
 	CategoriesKey string `json:"categories_key"`
 
+	// 主数据 + 本体 MVP 的对象键与前缀（统一走三段式，环境变量前缀 QTCLOUD_META_）
+	OntologyKey      string `json:"ontology_key"`
+	GoldenPrefix     string `json:"golden_prefix"`
+	MappingPrefix    string `json:"mapping_prefix"`
+	CounterKey       string `json:"counter_key"`
+	InboxPrefix      string `json:"inbox_prefix"`
+	QuarantinePrefix string `json:"quarantine_prefix"`
+
 	// 对象存储连接信息（仅 oss 驱动需要，缺了启动失败）
 	OSSEndpoint        string `json:"oss_endpoint"`
 	OSSAccessKeyID     string `json:"oss_access_key_id"`
@@ -48,15 +56,21 @@ type Config struct {
 // Defaults 不读环境的默认值，测试与构建用。
 func Defaults() *Config {
 	return &Config{
-		Addr:          ":8080",
-		APIBaseURL:    "https://api.quanttide.com",
-		StoreDriver:   "file",
-		StorePath:     "data",
-		StoreKey:      "meta.json",
-		CategoriesKey: "categories.json",
-		OSSEndpoint:   "oss-cn-hangzhou.aliyuncs.com",
-		LogLevel:      "info",
-		LogFormat:     "text",
+		Addr:             ":8080",
+		APIBaseURL:       "https://api.quanttide.com",
+		StoreDriver:      "file",
+		StorePath:        "data",
+		StoreKey:         "meta.json",
+		CategoriesKey:    "categories.json",
+		OntologyKey:      "ontology/customer.yaml",
+		GoldenPrefix:     "golden/customer/",
+		MappingPrefix:    "mapping/",
+		CounterKey:       "counter/customer_seq.txt",
+		InboxPrefix:      "inbox/",
+		QuarantinePrefix: "quarantine/",
+		OSSEndpoint:      "oss-cn-hangzhou.aliyuncs.com",
+		LogLevel:         "info",
+		LogFormat:        "text",
 	}
 }
 
@@ -89,6 +103,12 @@ func overlayEnv(cfg *Config) {
 	set(&cfg.StorePath, "QTCLOUD_META_STORE_PATH")
 	set(&cfg.StoreKey, "QTCLOUD_META_STORE_KEY")
 	set(&cfg.CategoriesKey, "QTCLOUD_META_CATEGORIES_KEY")
+	set(&cfg.OntologyKey, "QTCLOUD_META_ONTOLOGY_KEY")
+	set(&cfg.GoldenPrefix, "QTCLOUD_META_GOLDEN_PREFIX")
+	set(&cfg.MappingPrefix, "QTCLOUD_META_MAPPING_PREFIX")
+	set(&cfg.CounterKey, "QTCLOUD_META_COUNTER_KEY")
+	set(&cfg.InboxPrefix, "QTCLOUD_META_INBOX_PREFIX")
+	set(&cfg.QuarantinePrefix, "QTCLOUD_META_QUARANTINE_PREFIX")
 	set(&cfg.OSSEndpoint, "QTCLOUD_OSS_ENDPOINT")
 	set(&cfg.OSSAccessKeyID, "QTCLOUD_OSS_ACCESS_KEY_ID")
 	set(&cfg.OSSAccessKeySecret, "QTCLOUD_OSS_ACCESS_KEY_SECRET")
@@ -112,6 +132,22 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.CategoriesKey) == "" {
 		return errors.New("范畴对象键为空（QTCLOUD_META_CATEGORIES_KEY）")
+	}
+	for _, check := range []struct {
+		name string
+		val  string
+		env  string
+	}{
+		{"本体对象键", c.OntologyKey, "QTCLOUD_META_ONTOLOGY_KEY"},
+		{"黄金记录前缀", c.GoldenPrefix, "QTCLOUD_META_GOLDEN_PREFIX"},
+		{"映射前缀", c.MappingPrefix, "QTCLOUD_META_MAPPING_PREFIX"},
+		{"计数器键", c.CounterKey, "QTCLOUD_META_COUNTER_KEY"},
+		{"inbox 前缀", c.InboxPrefix, "QTCLOUD_META_INBOX_PREFIX"},
+		{"隔离区前缀", c.QuarantinePrefix, "QTCLOUD_META_QUARANTINE_PREFIX"},
+	} {
+		if strings.TrimSpace(check.val) == "" {
+			return fmt.Errorf("%s为空（%s）", check.name, check.env)
+		}
 	}
 	switch c.StoreDriver {
 	case "file":

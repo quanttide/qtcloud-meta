@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/quanttide/qtcloud-meta-provider/internal/store"
 )
 
 // fakeStore 是测试用假存储：只回放预置字节与错误，并记录 Load 调用次数。
@@ -25,6 +27,14 @@ func (f *fakeStore) Load() ([]byte, bool, error) {
 }
 
 func (f *fakeStore) Save([]byte) error { return nil }
+
+func (f *fakeStore) Get(string) ([]byte, bool, error) { return nil, false, nil }
+
+func (f *fakeStore) Put(string, []byte) error { return nil }
+
+func (f *fakeStore) Delete(string) error { return nil }
+
+func (f *fakeStore) List(string) ([]store.Object, error) { return nil, nil }
 
 func loadTestCategories(t *testing.T) (*Categories, []byte) {
 	t.Helper()

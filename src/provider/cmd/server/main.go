@@ -1,8 +1,9 @@
 // qtcloud-meta provider：量潮元云的数据面服务。
 //
-// 定位：本版交付 config / store / 日志 / 优雅关闭、三个骨架端点
-// （/healthz、/version、/me）与范畴只读端点（/categories、/categories/{name}）。
-// 主数据与本体 MVP 留到下一版。
+// 定位：默认启动 HTTP 服务（/healthz、/version、/me、/categories、
+// /categories/{name}）；子命令 process 串行消费 inbox 落地主数据 + 配套本体 MVP，
+// 子命令 rebuild-index 离线从 golden/customer/ 重建倒排索引。HTTP 路由不新增
+// 同步业务 API，处理与重建都是命令行/离线入口。
 // 持久化只经 internal/store：file 给本地开发，oss 给生产（桶
 // qtcloud-meta-provider，私有）。范畴对象启动时加载一次并缓存，
 // 读失败拒绝启动，请求时不再回源对象存储。
@@ -11,6 +12,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/quanttide/qtcloud-meta-provider/internal/api"
 	"github.com/quanttide/qtcloud-meta-provider/internal/config"
+	"github.com/quanttide/qtcloud-meta-provider/internal/mdm"
 	"github.com/quanttide/qtcloud-meta-provider/internal/store"
 	"github.com/quanttide/qtcloud-meta-provider/internal/version"
 )
@@ -30,20 +33,96 @@ import (
 var shutdownTimeout = 10 * time.Second
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "process":
+			if err := runProcess(); err != nil {
+				slog.Error("process 失败", "err", err)
+				os.Exit(1)
+			}
+			return
+		case "rebuild-index":
+			if err := runRebuildIndex(); err != nil {
+				slog.Error("rebuild-index 失败", "err", err)
+				os.Exit(1)
+			}
+			return
+		default:
+			fmt.Fprintf(os.Stderr, "未知子命令：%s（可用：process / rebuild-index；不带子命令启动 HTTP 服务）\n", os.Args[1])
+			os.Exit(2)
+		}
+	}
+	runServer()
+}
+
+func loadConfigAndLogger() (*config.Config, error) {
 	cfg, err := config.Load()
 	if err != nil {
-		slog.Error("配置不合法，拒绝启动", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("配置不合法，拒绝启动：%w", err)
 	}
-
 	setupLogger(cfg.LogLevel, cfg.LogFormat)
+	return cfg, nil
+}
 
+func newMainStore(cfg *config.Config) (store.Store, error) {
 	st, err := store.New(store.Config{Driver: cfg.StoreDriver, Path: cfg.StorePath, Key: cfg.StoreKey})
 	if err != nil {
-		slog.Error("初始化存储失败，拒绝启动", "err", err)
+		return nil, fmt.Errorf("初始化存储失败：%w", err)
+	}
+	return st, nil
+}
+
+// runProcess 一次串行消费 inbox/*.json；本体或索引无效时停止消费、不动 inbox。
+func runProcess() error {
+	cfg, err := loadConfigAndLogger()
+	if err != nil {
+		return err
+	}
+	st, err := newMainStore(cfg)
+	if err != nil {
+		return err
+	}
+	p := mdm.NewProcessor(st, mdm.LayoutFromConfig(cfg))
+	res, err := p.Process()
+	if err != nil {
+		return err
+	}
+	slog.Info("process 完成",
+		"version", version.Version,
+		"store", cfg.StoreDriver,
+		"processed", res.Processed,
+		"created", res.Created,
+		"merged", res.Merged,
+		"quarantined", res.Quarantined,
+	)
+	return nil
+}
+
+// runRebuildIndex 离线扫描 golden/customer/*.json 重建 index.json。
+func runRebuildIndex() error {
+	cfg, err := loadConfigAndLogger()
+	if err != nil {
+		return err
+	}
+	st, err := newMainStore(cfg)
+	if err != nil {
+		return err
+	}
+	p := mdm.NewProcessor(st, mdm.LayoutFromConfig(cfg))
+	n, err := p.RebuildIndex()
+	if err != nil {
+		return err
+	}
+	slog.Info("rebuild-index 完成", "version", version.Version, "golden_records", n, "index_key", cfg.GoldenPrefix+"index.json")
+	return nil
+}
+
+func runServer() {
+	cfg, err := loadConfigAndLogger()
+	if err != nil {
+		slog.Error("启动失败", "err", err)
 		os.Exit(1)
 	}
-	_ = st // 主数据存储，下一版接主数据与本体 MVP
 
 	catsStore, err := store.New(store.Config{Driver: cfg.StoreDriver, Path: cfg.StorePath, Key: cfg.CategoriesKey})
 	if err != nil {

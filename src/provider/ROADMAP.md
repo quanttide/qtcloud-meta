@@ -1,26 +1,27 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-alpha.2` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）与标准范畴只读端点（`/categories`、`/categories/{name}`，数据来自 `categories.json`）。
+当前版本 `0.1.0-beta.1` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`），以及按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`）。
 
-## 已做（`0.1.0-alpha.2`）
+## 已做（`0.1.0-beta.1`：主数据 + 配套本体 MVP）
 
-- [x] `GET /categories`：原样返回标准范畴对象；对象不存在回 404 `not_found`。
-- [x] `GET /categories/{name}`：单条范畴（格内 / 不占格），`name` 大小写不敏感，查不到 404 `not_found`。
-- [x] 第二个对象键 `CategoriesKey`（`QTCLOUD_META_CATEGORIES_KEY`，默认 `categories.json`），与主数据共用同一驱动与路径。
-- [x] 启动时 `Load` 一次并缓存；`Load` 报错拒绝启动，`found=false` 允许启动；请求时不回源对象存储。
+- [x] 本体文件解析与校验：`ontology/customer.yaml` 固定子集（`entity` 必须「客户」、`identity.by` 必须指向 `required:true`+`unique:true` 字段、`on_conflict` 仅 `quarantine`、属性类型仅 `string`/`enum` 及 `required`/`unique`/`pattern`/`values`、两条白名单 `constraints`）；`relations` 不解析不参与计算；本体无效时停止消费、不动 inbox 且报错说明哪条不合法；每次处理重读不缓存。
+- [x] `internal/store` 多对象读写：`Load`/`Save` 之上加 `Get`/`Put`/`Delete`/`List(prefix)`，`file` / `oss` 两驱动同形（目录以 `/` 结尾 0 字节对象上报、不报遍历起点自身），读与列举失败一律 error、不伪装空。
+- [x] `qtcloud-meta-provider process`：串行列举 `inbox/*.json` 按对象名排序逐个处理；解析与属性校验、幂等键 `source_sys+source_id`、识别字段、合并或新建、写 mapping / 黄金记录 / index / counter、删 inbox 原对象；异常进 `quarantine/` 且写 `.error.json`；单消费者串行、无 CAS/If-Match。
+- [x] `qtcloud-meta-provider rebuild-index`：离线扫描 `golden/customer/*.json` 重建 `golden/customer/index.json`；`index.json` 损坏时 `process` 停止消费、不动 inbox。
+- [x] 对象布局、字段与写序：`MDM-C-{6位序号}`、`sources[]`（sys/id/synced_at）与 UTC `updated_at`、非空覆盖/空值不覆盖/来源按 sys+id 去重追加、新建写序 counter → mapping 占位 → 黄金记录 → index → 删 inbox、mapping 占位后中断按 mapping.mdm_id 补建不新取号、counter 允许跳号。
+- [x] 配置三段式新增 `ontology_key`、`golden_prefix`、`mapping_prefix`、`counter_key`、`inbox_prefix`、`quarantine_prefix`（环境变量 `QTCLOUD_META_*`），不引第二套前缀；默认不带子命令仍起 HTTP 服务，既有路由与 CORS 不变，HTTP 不新增同步业务端点。
+- [x] 测试覆盖规格第 11 节验收：本体解析/无效报错、合规生成、同识别码合并、同源同 ID 幂等、必填/类型/枚举/pattern/白名单 quarantine + error.json、mapping 冲突隔离、占位补建不取号、relations 不影响、索引损坏停消费与 rebuild 重建、两驱动 List/Get/Put/Delete 同形；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
+- [x] 文档与版本：README 路由/子命令/对象布局/环境变量/验证命令更新；CHANGELOG 新增 `provider/v0.1.0-beta.1`；`internal/version` = `0.1.0-beta.1`。
 
-## 下一版：主数据 + 配套本体 MVP（按 `docs/dev-guide/provider.md` 草案）
+## 下一版（超出 MVP）
 
-以纯对象存储为唯一持久化基座，实现单一主数据域（客户）的 MDM + 本体整合最小闭环与配套本体读面，让 lite、studio 与外部调用方经接口读到同一份事实与语义。
-
-- 主数据：黄金记录、源 ID 映射、倒排索引、计数器与 inbox / quarantine 流程，按草案目录结构落对象存储。
-- 配套本体：本体文件（实体概念、识别规则、属性约束）的解析与校验，只解析草案规定的固定子集。
-- 持久化接现有两驱动（`file` / `oss`），写序与幂等按草案；读失败不伪装成空。
-
-### 待定
-
-- 写面（新增 / 更新 / 删除范畴、范式、主数据）是否与下一版同版交付，待定；若同版，需定义 `ETag` / `If-Match` 条件更新与冲突口径。
-- 同款边界：元云 provider 只管概念体系与主数据；条目分拣、检查报告等工具侧能力留在 cli，不在 provider 另立端点。
+- 查询能力：黄金记录同步至 ES / 数仓，提供检索与复杂查询 API（或只读工作台读面）。
+- 并发条件写：ETag / If-Match / CAS、多消费者锁、分布式锁；在线索引重建。
+- 多实体域：复制目录结构扩展产品、供应商等实体域，本体按实体拆分。
+- 关系能力：将 `relations` 升级为正式本体并接入推理能力。
+- 模糊匹配：补充相似度算法处理无唯一码场景。
+- 实时同步：接入消息队列实现源系统变更实时入链。
+- 写面扩展：新增 / 更新 / 删除范畴、范式、主数据的管理接口与冲突口径（待定）。
 
 ### 不做的事
 
@@ -28,10 +29,4 @@
 - 不新增身份体系、不发令牌、不自建用户表：身份判定一律回查身份云（`identity.Client.UserInfo`）。
 - 不部署关系型 / NoSQL / 图数据库，不引入推理机、消息队列；不为未来能力预埋空端点或占位路由。
 - 不引入第二套配置前缀、不清空 oss 凭证校验、不静默降级存储驱动。
-
-### 验收判据
-
-- 接口全部直挂根路径，按「方法 + 路径」注册，错误形状统一 `{"error":{"code","message"}}`。
-- 新增接口有 httptest 桩测试（假身份云 + 假 OSS），覆盖成功与读失败、未认证路径；`go build ./...`、`go vet ./...`、`go test ./... -count=1` 全绿，`gofmt -l .` 为空。
-- 本地以 file 驱动起服务后，curl 能读到主数据与配套本体的真实数据；oss 驱动缺凭证仍拒绝启动。
-- CHANGELOG 新增对应 `provider/v*` 条目，`internal/version/version.go` 与 tag 三者一致；README 的资源与路由表同步更新。
+- MVP 处理侧保持串行、无 CAS/If-Match；不提供同步校验/查询/处理触发/在线重建 API。

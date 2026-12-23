@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -16,12 +18,21 @@ import (
 
 const testBucket = "qtcloud-meta-provider"
 
-// fakeOSS 是只认单对象的极简 OSS：GET 取值、PUT 覆盖。
+// fakeOSS 是只认单对象的极简 OSS：GET 取值、PUT 覆盖、DELETE 删除、GET?list-type=2 列举。
 type fakeOSS struct {
 	mu       sync.Mutex
 	objects  map[string][]byte
 	broken   bool // 服务端故障：一切请求 500
 	noBucket bool // 桶不存在：一切请求 404 NoSuchBucket
+}
+
+// normKey 把请求路径规范成桶内对象键；SDK 对本地地址走 path-style（/桶/键）。
+func normKey(p string) string {
+	p = strings.TrimPrefix(p, "/")
+	if p == testBucket {
+		return ""
+	}
+	return strings.TrimPrefix(p, testBucket+"/")
 }
 
 func newFakeOSS(t *testing.T) (*fakeOSS, *httptest.Server) {
@@ -32,7 +43,6 @@ func newFakeOSS(t *testing.T) (*fakeOSS, *httptest.Server) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		key := strings.TrimPrefix(r.URL.Path, "/")
 
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -46,6 +56,33 @@ func newFakeOSS(t *testing.T) (*fakeOSS, *httptest.Server) {
 			return
 		}
 
+		if r.Method == http.MethodGet && r.URL.Query().Get("list-type") == "2" {
+			prefix := r.URL.Query().Get("prefix")
+			var keys []string
+			for k := range f.objects {
+				if strings.HasPrefix(k, prefix) {
+					keys = append(keys, k)
+				}
+			}
+			sort.Strings(keys)
+			var b strings.Builder
+			b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult>`)
+			b.WriteString(`<Name>` + testBucket + `</Name>`)
+			b.WriteString(`<Prefix>` + url.QueryEscape(prefix) + `</Prefix>`)
+			b.WriteString(`<MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>`)
+			for _, k := range keys {
+				b.WriteString(`<Contents><Key>` + url.QueryEscape(k) + `</Key><Size>` +
+					fmt.Sprint(len(f.objects[k])) + `</Size>` +
+					`<LastModified>2026-12-24T10:00:00.000Z</LastModified></Contents>`)
+			}
+			b.WriteString(`</ListBucketResult>`)
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, b.String())
+			return
+		}
+
+		key := normKey(r.URL.Path)
 		body, ok := f.objects[key]
 		switch r.Method {
 		case http.MethodHead:
@@ -70,6 +107,9 @@ func newFakeOSS(t *testing.T) (*fakeOSS, *httptest.Server) {
 			}
 			f.objects[key] = raw
 			w.WriteHeader(http.StatusOK)
+		case http.MethodDelete:
+			delete(f.objects, key)
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
@@ -78,11 +118,11 @@ func newFakeOSS(t *testing.T) (*fakeOSS, *httptest.Server) {
 	return f, srv
 }
 
-// get 读假服务里的落盘对象（持锁，断言落盘状态用）。
+// get 读假服务里的落盘对象（持锁，断言落盘状态用）；兼容带桶名/不带桶名两种写法。
 func (f *fakeOSS) get(key string) []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.objects[key]
+	return f.objects[normKey(key)]
 }
 
 // writeOSSError 写 OSS 规范错误响应（XML + 状态码），SDK 解析成 ServiceError。

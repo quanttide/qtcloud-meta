@@ -10,6 +10,19 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-beta.1] - 2026-12-24
+
+### Added
+
+- 主数据 + 配套本体 MVP（按 `docs/dev-guide/provider.md` v1.1 精简实现版与 `docs/api-references/provider.md` 文件级契约落地）。
+- 本体解析与校验 `internal/ontology`：只解析 `ontology/customer.yaml` 固定子集——`entity` 必须为「客户」、`identity.by` 必须指向 `required:true` 且 `unique:true` 字段、`identity.on_conflict` 仅支持 `quarantine`、属性 `type` 仅支持 `string` / `enum` 及 `required`/`unique`/`pattern`/`values`、`constraints` 仅两条白名单（`cust_type=企业 时 credit_code 必填`、`name 不可为空`）；`relations` 保留但不解析、不参与计算。本体无效时处理函数停止消费、不动 inbox，报错说明哪条不合法；本体每次处理从存储重读，不缓存。
+- 多对象存储 `internal/store`：在既有 `Load`/`Save` 之上扩展 `Get`/`Put`/`Delete`/`List(prefix)`，`file` 与 `oss` 两驱动同形——目录按以 `/` 结尾的 0 字节对象上报、不报遍历起点自身，读与列举失败一律上抛为 error，不伪装成空。
+- 串行处理函数子命令 `qtcloud-meta-provider process`：一次串行列举 `inbox/*.json` 按对象名排序处理——本体校验 → 属性校验 → 幂等键 `source_sys+source_id` → 识别字段 → 合并或新建 → 写 mapping / 黄金记录 / index / counter → 删 inbox 原对象；异常进 `quarantine/{原名}_{UTC时间戳}.json` 与 `.error.json` 后删除 inbox 原对象；`index.json` 损坏时停止消费、不动 inbox；单消费者串行、无 CAS/If-Match。
+- 离线索引重建子命令 `qtcloud-meta-provider rebuild-index`：扫描 `golden/customer/*.json` 重建 `golden/customer/index.json`，供索引损坏时手工运行。
+- 对象布局与规则：`ontology/customer.yaml`、`golden/customer/{index.json,{mdm_id}.json}`、`mapping/{source_sys}/{source_id}.json`、`counter/customer_seq.txt`、`inbox/`、`quarantine/`；`MDM_ID` 格式 `MDM-C-{6位序号}`；黄金记录带 `sources[]`（`sys`/`id`/`synced_at`）与 UTC `updated_at`；合并规则为「非空新值覆盖、空值不覆盖、sources 按 sys+id 去重追加」；新建写序为 counter 取号 → mapping 占位 → 黄金记录 → index → 删 inbox；mapping 占位后中断重试按 mapping 的 `mdm_id` 补建、不新取号；counter 允许跳号。
+- 配置三段式新增主数据对象项：`ontology_key`（默认 `ontology/customer.yaml`）、`golden_prefix`（`golden/customer/`）、`mapping_prefix`（`mapping/`）、`counter_key`（`counter/customer_seq.txt`）、`inbox_prefix`（`inbox/`）、`quarantine_prefix`（`quarantine/`），环境变量前缀仍为 `QTCLOUD_META_`（`QTCLOUD_META_ONTOLOGY_KEY` 等）；HTTP 路由不新增业务端点，默认不带子命令仍起 HTTP 服务，既有 `/healthz`、`/version`、`/me`、`/categories`、`/categories/{name}` 与 CORS 不变。
+- 测试：`internal/ontology` 覆盖固定子集解析、无效本体逐条报错、数据必填/类型/枚举/pattern/两条白名单约束、relations 忽略；`internal/mdm` 覆盖合规数据生成记录/index/mapping、同识别码合并、同源同 ID 幂等、各类违规 quarantine + error.json、mapping 冲突隔离、占位中断补建不取号、relations 不影响处理、索引损坏停止消费与 rebuild-index 重建、本体无效不动 inbox、串行按对象名排序；`internal/store` 覆盖两驱动 `Get`/`Put`/`Delete`/`List` 形状一致（含目录 0 字节对象与不报起点）与读/列举失败报错。
+
 ## [provider/v0.1.0-alpha.3] - 2026-12-24
 
 ### Added

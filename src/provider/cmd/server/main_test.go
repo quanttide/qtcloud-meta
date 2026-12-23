@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,3 +61,80 @@ func TestCategoriesStartupAllowsMissingObject(t *testing.T) {
 		t.Fatal("缺对象时 Found 应为 false")
 	}
 }
+
+// process / rebuild-index 子命令走通：file 驱临时工作目录，连续两次 process 验幂等。
+func TestProcessAndRebuildIndexRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CONFIG_PATH", "")
+	t.Setenv("QTCLOUD_META_STORE_DRIVER", "file")
+	t.Setenv("QTCLOUD_META_STORE_PATH", dir)
+	t.Setenv("QTCLOUD_META_STORE_KEY", "meta.json")
+	t.Setenv("QTCLOUD_META_ONTOLOGY_KEY", "ontology/customer.yaml")
+	t.Setenv("QTCLOUD_META_GOLDEN_PREFIX", "golden/customer/")
+	t.Setenv("QTCLOUD_META_MAPPING_PREFIX", "mapping/")
+	t.Setenv("QTCLOUD_META_COUNTER_KEY", "counter/customer_seq.txt")
+	t.Setenv("QTCLOUD_META_INBOX_PREFIX", "inbox/")
+	t.Setenv("QTCLOUD_META_QUARANTINE_PREFIX", "quarantine/")
+
+	st, err := store.New(store.Config{Driver: "file", Path: dir})
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	ont := `entity: 客户
+identity:
+  by: credit_code
+  on_conflict: quarantine
+attributes:
+  credit_code: {type: string, required: true, unique: true}
+  name: {type: string, required: true}
+  cust_type: {type: enum, values: [企业, 个人]}
+constraints:
+  - "cust_type=企业 时 credit_code 必填"
+  - "name 不可为空"
+`
+	if err := st.Put("ontology/customer.yaml", []byte(ont)); err != nil {
+		t.Fatal(err)
+	}
+	inbox := `{"source_sys":"crm","source_id":"C100","synced_at":"2026-12-24T10:00:00Z","data":{"credit_code":"91310000MA1KXXXX","name":"某某科技有限公司","cust_type":"企业"}}`
+	if err := st.Put("inbox/a.json", []byte(inbox)); err != nil {
+		t.Fatal(err)
+	}
+	if err := runProcess(); err != nil {
+		t.Fatalf("runProcess: %v", err)
+	}
+	if _, found, err := st.Get("golden/customer/MDM-C-000001.json"); err != nil || !found {
+		t.Fatalf("黄金记录未生成：found=%v err=%v", found, err)
+	}
+	if _, found, err := st.Get("inbox/a.json"); err != nil || found {
+		t.Fatalf("inbox 未删除：found=%v err=%v", found, err)
+	}
+	// 同源同 ID 重投：再跑一次 process 只合并不新增记录。
+	if err := st.Put("inbox/a2.json", []byte(inbox)); err != nil {
+		t.Fatal(err)
+	}
+	if err := runProcess(); err != nil {
+		t.Fatalf("第二次 runProcess: %v", err)
+	}
+	objs, err := st.List("golden/customer/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := 0
+	for _, o := range objs {
+		if o.Key != "golden/customer/index.json" && !hasSuffixSlash(o.Key) {
+			records++
+		}
+	}
+	if records != 1 {
+		t.Fatalf("重复投递产生重复记录：%v", objs)
+	}
+	if err := runRebuildIndex(); err != nil {
+		t.Fatalf("runRebuildIndex: %v", err)
+	}
+	raw, _, _ := st.Get("golden/customer/index.json")
+	if !strings.Contains(string(raw), "91310000MA1KXXXX") {
+		t.Fatalf("重建索引不含识别字段：%s", raw)
+	}
+}
+
+func hasSuffixSlash(s string) bool { return strings.HasSuffix(s, "/") }
