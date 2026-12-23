@@ -6,7 +6,7 @@
  * - docs/user-guide/index.md、docs/dev-guide/studio.md（工作台与写入流程）
  * - src/cli/README.md、src/cli/docs/index.md、src/cli/docs/intro/index.md、
  *   src/cli/docs/user-guide/index.md（命令与用法）
- * - src/lite/README.md（小程序只读展示）
+ * - src/lite/README.md（网页版只读展示）
  */
 
 export const hero = {
@@ -159,10 +159,10 @@ export const surfaces: Surface[] = [
   },
   {
     name: 'lite',
-    kind: '微信小程序 · Taro 4 + React + TS',
-    state: '只读展示',
-    note: '首页 + 标准范畴：两个九宫格 18 格 + Context、Archive，数据摘录自正本《量潮标准范畴》；小程序不写任何东西。',
-    href: 'https://github.com/quanttide/qtcloud-meta/tree/main/src/lite',
+    kind: '网页版只读展示 · Vite + React + TS',
+    state: '已上线',
+    note: '首页 + 标准范畴：两个九宫格 18 格 + Context、Archive，数据从 provider 的 /categories 接口读；只读，不写任何东西。',
+    href: 'https://lite.meta.cloud.quanttide.com',
   },
   {
     name: 'studio',

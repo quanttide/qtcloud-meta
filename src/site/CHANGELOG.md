@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-24
+
+### 变更
+
+- 端位表里 lite 的提法改到现状：从「微信小程序 · Taro 4」改为「网页版只读展示 · Vite + React + TS」，
+  数据从 provider 的 `/categories` 接口读、外链直指 https://lite.meta.cloud.quanttide.com
+
 ## [0.1.0-alpha.1] - 2026-12-23
 
 ### Added
