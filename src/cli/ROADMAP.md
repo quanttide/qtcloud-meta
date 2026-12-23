@@ -1,19 +1,20 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.0-alpha.4`（已发 crates.io）：三条子命令 `paradigm within`、`paradigm between`、`property calibrate`；纯本地只读计算，只出报告不做裁决，规则写死、不调 LLM。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.0-beta.1`（已发 crates.io）：四条子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`；纯本地只读计算，只出报告不做裁决，规则写死、不调 LLM。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
-版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是 `alpha.N` 递增，不跳 minor；只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
+版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 下一版：`cli/v0.1.0-alpha.5`（对齐主数据与配套本体主线）
+## 本版：`cli/v0.1.0-beta.1`（已完成，对齐主数据与配套本体主线）
 
 现行主线是主数据加配套本体，命令行侧补的是「拿本体照资料」的那一段，不新增联网能力。
 
-- 本体校验命令：对一份本体文件（`ontology/customer.yaml` 口径）按草案的子集规则出报告——实体、识别字段、属性类型与必填/唯一/取值/正则、两条白名单约束逐条判，不合规项列明位置与原因。
-- 标准表随本体口径同步：若草案出现新的标准字段，补进 `examples/property/standard.yaml` 并复跑自检。
-- 沿用现有报告形状与开关（`--format` / `--out` / `--strict`），不新立第二套输出格式。
-- 命令名与参数在这一版开工前定，定了就不再改（改名算破坏性变更）。
+- [x] 本体校验命令：`ontology validate <本体文件...> [--format md|json] [--out <路径>] [--strict]`，对一份或多份本体文件（`ontology/customer.yaml` 口径）按 `docs/dev-guide/provider.md` 第 4 节的子集规则出报告——实体「客户」、识别字段须指向 required+unique 属性、`on_conflict` 仅 `quarantine`、属性 type 仅 `string`/`enum` 与 `required`/`unique`/`pattern`/`values`、两条白名单约束逐条判；不合规项列规则、字段与原因，合规时交代解析出的实体、识别字段、属性清单与约束；`relations` 保留但不解析。
+- [x] 标准表随本体口径同步：`examples/property/standard.yaml` 补本体子集字段 11 条（归 `ontology` 组，共 20 条属性），标准自检通过。
+- [x] 沿用现有报告形状与开关（`--format` / `--out` / `--strict`），报告结构 `Results` 增校验维 `validated`，不新立第二套输出格式；`--strict` 与 `property calibrate` 同口径，有不合规转非零。
+- [x] 命令名与参数定死：`ontology validate`，此后改名算破坏性变更。
+- [x] 样例 `examples/ontology/customer.yaml`、单元测试 8 条与进程级测试 3 条，`cargo fmt --check` / `cargo test --locked` / `cargo clippy --all-targets --locked -- -D warnings` 三绿。
 
-## 之后：`cli/v0.1.0-alpha.6`
+## 之后：`cli/v0.1.0-beta.2`
 
 - `paradigm between` 拆成 `unify` 与 `interface` 两个子命令（现行设计已定、未实现），旧子命令在本版仍可用。
 - 对接型（函子校验）与 `between` 的结构校验：等字段口径定稿后再动。

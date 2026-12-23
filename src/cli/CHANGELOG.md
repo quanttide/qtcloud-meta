@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0-beta.1] - 2026-12-24
+
+### 新增
+
+- `ontology validate <本体文件...>`：本体校验——按 `docs/dev-guide/provider.md` 第 4 节的本体子集规则逐项核（实体「客户」、识别字段须指向 `required: true` + `unique: true` 属性、`on_conflict` 仅 `quarantine`、属性只支持 `type: string|enum` 与 `required`/`unique`/`pattern`/`values`、约束仅两条白名单；`relations` 保留但不解析）；不合规项逐条列规则、字段、原因，合规时交代解析出的实体、识别字段、属性清单与约束；`--format md|json`、`--out`、`--strict`（有不合规转非零）
+- 样例 `examples/ontology/customer.yaml`（与 provider 规格第 4 节同形）
+- 测试：本体校验单元测试 8 条（合规模本全绿、各类违规逐条报出、报告挂 `validated` 维）与进程级 3 条（合规退出码 0、`--strict` 不合规退出码 1、不加 strict 仍退出 0）
+- 标准表同步：`examples/property/standard.yaml` 补本体子集字段 11 条（`entity`／`identity`／`by`／`on_conflict`／`attributes`／`required`／`unique`／`pattern`／`values`／`relations`／`constraints`，归 `ontology` 组），标准表共 20 条属性
+
+### 变更
+
+- 报告结构 `Results` 增校验维 `validated`，Markdown 出口按四维分版式
+- 文档同步：`docs/dev-guide/cli.md`、`docs/api-references/cli.md` 补第四条子命令、输入格式、报告字段与错误表；`src/cli/README.md` 用法补一行
+- 版本升 `0.1.0-beta.1`
+
 ## [0.1.0-alpha.4] - 2026-11-02
 
 ### 新增

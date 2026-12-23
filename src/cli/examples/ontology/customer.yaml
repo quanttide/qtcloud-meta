@@ -1,0 +1,19 @@
+# examples/ontology/customer.yaml —— 主数据客户本体的正本
+#
+# 按 docs/dev-guide/provider.md 第 4 节的本体子集写：实体、识别规则、属性约束
+# 与两条白名单约束。relations 保留在文件里，但命令行不解析、不参与判定。
+# 跑法：qtcloud-meta ontology validate examples/ontology/customer.yaml
+entity: 客户
+identity:
+  by: credit_code
+  on_conflict: quarantine
+attributes:
+  credit_code: {type: string, required: true, unique: true}
+  name:         {type: string, required: true}
+  cust_type:    {type: enum, values: [企业, 个人]}
+  phone:        {type: string, pattern: "^1[0-9]{10}$"}
+relations:
+  - 隶属于: 客户
+constraints:
+  - "cust_type=企业 时 credit_code 必填"
+  - "name 不可为空"

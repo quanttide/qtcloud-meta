@@ -1,0 +1,751 @@
+//! 本体校验：按 `docs/dev-guide/provider.md` 第 4 节的本体子集规则逐项核。
+//!
+//! 一条命令收一份或多份本体 YAML（`ontology/customer.yaml` 口径），判据正本是
+//! provider 规格第 4 节：实体必须是「客户」，识别字段必须是 required + unique
+//! 的属性，`on_conflict` 只认 `quarantine`，属性只支持 `string` / `enum` 与
+//! `required` / `unique` / `pattern` / `values`，约束只认两条白名单。`relations`
+//! 保留在文件里但不解析、不参与判定。
+//!
+//! 报告走 [`super::common::Report`]，结果挂在 `results.validated`；不合规项逐条
+//! 列规则、字段与原因。合规则摘要写清解析出了什么：实体、识别字段、属性清单与
+//! 约束。`--strict` 与 `property calibrate` 同口径：有不合规即非零退出。
+
+use std::path::PathBuf;
+
+use regex::Regex;
+use serde::Serialize;
+use serde_yml::Value;
+
+use super::common::{Report, Results, Step, StepStatus, render_json, render_markdown};
+
+/// 本期只支持单一实体。
+const ENTITY: &str = "客户";
+
+/// 属性子集允许的 type。
+const ALLOWED_TYPES: [&str; 2] = ["string", "enum"];
+
+/// 属性定义允许的键。
+const ALLOWED_ATTR_KEYS: [&str; 5] = ["type", "required", "unique", "pattern", "values"];
+
+/// 仅识别的两条白名单约束，逐字比对（去首尾空白后）。
+const WHITELIST_CONSTRAINTS: [&str; 2] = ["cust_type=企业 时 credit_code 必填", "name 不可为空"];
+
+// ───────────────────────── 报告数据 ─────────────────────────
+
+/// 一条不合规项：哪条规则、哪个字段、为什么。
+#[derive(Debug, Clone, Serialize)]
+pub struct Violation {
+    pub rule: String,
+    pub field: String,
+    pub reason: String,
+}
+
+/// 属性清单里的一条，供合规报告交代解析出了什么。
+#[derive(Debug, Clone, Serialize)]
+pub struct AttributeInfo {
+    pub name: String,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub typ: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unique: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<String>>,
+}
+
+/// 识别规则的两项。
+#[derive(Debug, Clone, Serialize)]
+pub struct IdentityInfo {
+    pub by: Option<String>,
+    pub on_conflict: Option<String>,
+}
+
+/// 一份本体的校验结果。
+#[derive(Debug, Clone, Serialize)]
+pub struct OntologyValidation {
+    pub file: String,
+    pub valid: bool,
+    pub entity: Option<String>,
+    pub identity: Option<IdentityInfo>,
+    pub attributes: Vec<AttributeInfo>,
+    pub constraints: Vec<String>,
+    pub violations: Vec<Violation>,
+}
+
+/// 校验汇总：文件数、合规与不合规、不合规项总数，以及逐份结果。
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidatedInfo {
+    pub files: usize,
+    pub passed: usize,
+    pub failed: usize,
+    pub violations: usize,
+    pub validations: Vec<OntologyValidation>,
+}
+
+/// CLI 选项。
+pub struct Options {
+    pub format: String,
+    pub out: Option<PathBuf>,
+    pub strict: bool,
+}
+
+// ───────────────────────── 校验 ─────────────────────────
+
+fn kind_of(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "空",
+        Value::String(_) => "字符串",
+        Value::Number(_) => "数字",
+        Value::Bool(_) => "布尔",
+        Value::Sequence(_) => "数组",
+        Value::Mapping(_) => "映射",
+        _ => "未知值",
+    }
+}
+
+/// 单份本体文本 → 校验结果。结构问题记不合规项，YAML 解析失败才算命令错误。
+pub fn validate_text(label: &str, text: &str) -> Result<OntologyValidation, String> {
+    let document: Value =
+        serde_yml::from_str(text).map_err(|e| format!("{label} 解析失败：{e}"))?;
+    let mut validation = OntologyValidation {
+        file: label.to_string(),
+        valid: false,
+        entity: None,
+        identity: None,
+        attributes: Vec::new(),
+        constraints: Vec::new(),
+        violations: Vec::new(),
+    };
+
+    let Some(root) = document.as_mapping() else {
+        validation.violations.push(Violation {
+            rule: "ontology".to_string(),
+            field: "(根)".to_string(),
+            reason: format!("本体文件应是 YAML 映射，实为{}", kind_of(&document)),
+        });
+        return Ok(validation);
+    };
+
+    // entity：本期必须为「客户」。
+    match root.get("entity") {
+        Some(Value::String(entity)) => {
+            validation.entity = Some(entity.clone());
+            if entity != ENTITY {
+                validation.violations.push(Violation {
+                    rule: "entity".to_string(),
+                    field: "entity".to_string(),
+                    reason: format!("实体应为「{ENTITY}」，实为「{entity}」"),
+                });
+            }
+        }
+        Some(other) => validation.violations.push(Violation {
+            rule: "entity".to_string(),
+            field: "entity".to_string(),
+            reason: format!("实体应是字符串「{ENTITY}」，实为{}", kind_of(other)),
+        }),
+        None => validation.violations.push(Violation {
+            rule: "entity".to_string(),
+            field: "entity".to_string(),
+            reason: format!("缺失：实体必填且须为「{ENTITY}」"),
+        }),
+    }
+
+    // attributes：逐属性核子集（type / required / unique / pattern / values）。
+    let attributes_value = root.get("attributes");
+    if let Some(value) = attributes_value {
+        match value.as_mapping() {
+            Some(map) => {
+                for (key, definition) in map {
+                    let info =
+                        check_attribute(key.as_str(), definition, &mut validation.violations);
+                    validation.attributes.push(info);
+                }
+            }
+            None => {
+                validation.violations.push(Violation {
+                    rule: "attributes".to_string(),
+                    field: "attributes".to_string(),
+                    reason: format!("应为属性映射，实为{}", kind_of(value)),
+                });
+            }
+        }
+    } else {
+        validation.violations.push(Violation {
+            rule: "attributes".to_string(),
+            field: "attributes".to_string(),
+            reason: "缺失：应声明属性映射".to_string(),
+        });
+    }
+
+    // identity：by 必须指向 required + unique 字段；on_conflict 只认 quarantine。
+    validation.identity = check_identity(
+        root.get("identity"),
+        &validation.attributes,
+        &mut validation.violations,
+    );
+
+    // constraints：只识别两条白名单。
+    if let Some(value) = root.get("constraints") {
+        match value.as_sequence() {
+            Some(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    let field = format!("constraints[{index}]");
+                    match item.as_str() {
+                        Some(text) => {
+                            let text = text.trim();
+                            if WHITELIST_CONSTRAINTS.contains(&text) {
+                                validation.constraints.push(text.to_string());
+                            } else {
+                                validation.violations.push(Violation {
+                                    rule: "constraints".to_string(),
+                                    field,
+                                    reason: format!("「{text}」不在两条白名单约束里"),
+                                });
+                            }
+                        }
+                        None => validation.violations.push(Violation {
+                            rule: "constraints".to_string(),
+                            field,
+                            reason: format!("约束应为字符串，实为{}", kind_of(item)),
+                        }),
+                    }
+                }
+            }
+            None => validation.violations.push(Violation {
+                rule: "constraints".to_string(),
+                field: "constraints".to_string(),
+                reason: format!("应为字符串列表，实为{}", kind_of(value)),
+            }),
+        }
+    }
+
+    // relations 保留在文件里，不解析、不参与判定。
+
+    validation.valid = validation.violations.is_empty();
+    Ok(validation)
+}
+
+fn check_attribute(
+    name: &str,
+    definition: &Value,
+    violations: &mut Vec<Violation>,
+) -> AttributeInfo {
+    let mut info = AttributeInfo {
+        name: name.to_string(),
+        typ: None,
+        required: None,
+        unique: None,
+        pattern: None,
+        values: None,
+    };
+    let Some(map) = definition.as_mapping() else {
+        violations.push(Violation {
+            rule: "attributes".to_string(),
+            field: format!("attributes.{name}"),
+            reason: format!(
+                "属性定义应为映射（type / required / unique / pattern / values），实为{}",
+                kind_of(definition)
+            ),
+        });
+        return info;
+    };
+
+    for key in map.keys() {
+        let key_text = key.as_str();
+        if !ALLOWED_ATTR_KEYS.contains(&key_text) {
+            violations.push(Violation {
+                rule: "attributes.keys".to_string(),
+                field: format!("attributes.{name}.{key_text}"),
+                reason: "本体子集只支持 type、required、unique、pattern、values".to_string(),
+            });
+        }
+    }
+
+    match map.get("type") {
+        Some(Value::String(typ)) => {
+            if !ALLOWED_TYPES.contains(&typ.as_str()) {
+                violations.push(Violation {
+                    rule: "attributes.type".to_string(),
+                    field: format!("attributes.{name}.type"),
+                    reason: format!("仅支持 string 或 enum，实为「{typ}」"),
+                });
+            }
+            info.typ = Some(typ.clone());
+        }
+        Some(other) => {
+            violations.push(Violation {
+                rule: "attributes.type".to_string(),
+                field: format!("attributes.{name}.type"),
+                reason: format!("应为字符串 string 或 enum，实为{}", kind_of(other)),
+            });
+        }
+        None => violations.push(Violation {
+            rule: "attributes.type".to_string(),
+            field: format!("attributes.{name}.type"),
+            reason: "缺失：仅支持 string 或 enum".to_string(),
+        }),
+    }
+
+    for (key, label) in [("required", "required"), ("unique", "unique")] {
+        if let Some(value) = map.get(key) {
+            match value.as_bool() {
+                Some(flag) => {
+                    if key == "required" {
+                        info.required = Some(flag);
+                    } else {
+                        info.unique = Some(flag);
+                    }
+                }
+                None => violations.push(Violation {
+                    rule: format!("attributes.{label}"),
+                    field: format!("attributes.{name}.{key}"),
+                    reason: format!("应为布尔值，实为{}", kind_of(value)),
+                }),
+            }
+        }
+    }
+
+    if let Some(value) = map.get("pattern") {
+        match value.as_str() {
+            Some(pattern) => {
+                if let Err(error) = Regex::new(pattern) {
+                    violations.push(Violation {
+                        rule: "attributes.pattern".to_string(),
+                        field: format!("attributes.{name}.pattern"),
+                        reason: format!("不是合法正则：{error}"),
+                    });
+                }
+                info.pattern = Some(pattern.to_string());
+            }
+            None => violations.push(Violation {
+                rule: "attributes.pattern".to_string(),
+                field: format!("attributes.{name}.pattern"),
+                reason: format!("应为字符串，实为{}", kind_of(value)),
+            }),
+        }
+    }
+
+    let mut enum_without_values = false;
+    if let Some(value) = map.get("values") {
+        match value.as_sequence() {
+            Some(items) if items.is_empty() => violations.push(Violation {
+                rule: "attributes.values".to_string(),
+                field: format!("attributes.{name}.values"),
+                reason: "values 不能为空".to_string(),
+            }),
+            Some(items) => {
+                let mut strings = Vec::with_capacity(items.len());
+                let mut all_strings = true;
+                for item in items {
+                    match item.as_str() {
+                        Some(text) => strings.push(text.to_string()),
+                        None => {
+                            all_strings = false;
+                            violations.push(Violation {
+                                rule: "attributes.values".to_string(),
+                                field: format!("attributes.{name}.values"),
+                                reason: format!("values 只收字符串，实为{}", kind_of(item)),
+                            });
+                        }
+                    }
+                }
+                if all_strings {
+                    info.values = Some(strings);
+                }
+            }
+            None => violations.push(Violation {
+                rule: "attributes.values".to_string(),
+                field: format!("attributes.{name}.values"),
+                reason: format!("应为字符串列表，实为{}", kind_of(value)),
+            }),
+        }
+    } else if info.typ.as_deref() == Some("enum") {
+        enum_without_values = true;
+    }
+
+    if enum_without_values {
+        violations.push(Violation {
+            rule: "attributes.values".to_string(),
+            field: format!("attributes.{name}.values"),
+            reason: "enum 类型须声明 values".to_string(),
+        });
+    }
+
+    info
+}
+
+fn check_identity(
+    value: Option<&Value>,
+    attributes: &[AttributeInfo],
+    violations: &mut Vec<Violation>,
+) -> Option<IdentityInfo> {
+    let Some(value) = value else {
+        violations.push(Violation {
+            rule: "identity".to_string(),
+            field: "identity".to_string(),
+            reason: "缺失：应含 by 与 on_conflict".to_string(),
+        });
+        return None;
+    };
+    let Some(map) = value.as_mapping() else {
+        violations.push(Violation {
+            rule: "identity".to_string(),
+            field: "identity".to_string(),
+            reason: format!("应为映射（by 与 on_conflict），实为{}", kind_of(value)),
+        });
+        return None;
+    };
+
+    let by = match map.get("by") {
+        Some(Value::String(by)) => Some(by.clone()),
+        Some(other) => {
+            violations.push(Violation {
+                rule: "identity.by".to_string(),
+                field: "identity.by".to_string(),
+                reason: format!("应为字段名，实为{}", kind_of(other)),
+            });
+            None
+        }
+        None => {
+            violations.push(Violation {
+                rule: "identity.by".to_string(),
+                field: "identity.by".to_string(),
+                reason: "缺失：应指向 attributes 中 required: true 且 unique: true 的字段"
+                    .to_string(),
+            });
+            None
+        }
+    };
+
+    if let Some(by) = &by {
+        match attributes.iter().find(|attribute| attribute.name == *by) {
+            None => violations.push(Violation {
+                rule: "identity.by".to_string(),
+                field: "identity.by".to_string(),
+                reason: format!("识别字段 {by} 不在 attributes 里"),
+            }),
+            Some(attribute) => {
+                if attribute.required != Some(true) {
+                    violations.push(Violation {
+                        rule: "identity.by".to_string(),
+                        field: "identity.by".to_string(),
+                        reason: format!("识别字段 {by} 未声明 required: true"),
+                    });
+                }
+                if attribute.unique != Some(true) {
+                    violations.push(Violation {
+                        rule: "identity.by".to_string(),
+                        field: "identity.by".to_string(),
+                        reason: format!("识别字段 {by} 未声明 unique: true"),
+                    });
+                }
+            }
+        }
+    }
+
+    let on_conflict = match map.get("on_conflict") {
+        Some(Value::String(mode)) => {
+            if mode != "quarantine" {
+                violations.push(Violation {
+                    rule: "identity.on_conflict".to_string(),
+                    field: "identity.on_conflict".to_string(),
+                    reason: format!("本期仅支持 quarantine，实为「{mode}」"),
+                });
+            }
+            Some(mode.clone())
+        }
+        Some(other) => {
+            violations.push(Violation {
+                rule: "identity.on_conflict".to_string(),
+                field: "identity.on_conflict".to_string(),
+                reason: format!("应为字符串 quarantine，实为{}", kind_of(other)),
+            });
+            None
+        }
+        None => {
+            violations.push(Violation {
+                rule: "identity.on_conflict".to_string(),
+                field: "identity.on_conflict".to_string(),
+                reason: "缺失：本期仅支持 quarantine".to_string(),
+            });
+            None
+        }
+    };
+
+    Some(IdentityInfo { by, on_conflict })
+}
+
+// ───────────────────────── 报告 ─────────────────────────
+
+/// 装配报告：三步轨迹（装载、校验、结论）+ 校验结果。
+pub fn build_report(validations: Vec<OntologyValidation>) -> Report {
+    let files = validations.len();
+    let passed = validations.iter().filter(|v| v.valid).count();
+    let failed = files - passed;
+    let violations: usize = validations.iter().map(|v| v.violations.len()).sum();
+
+    let category = match validations.as_slice() {
+        [one] => one.file.clone(),
+        many => format!("{} 个本体文件", many.len()),
+    };
+
+    let mut conclusion = vec![
+        if failed == 0 {
+            format!("{files} 份本体全部合规：实体、识别字段、属性清单与白名单约束都落在子集内。")
+        } else {
+            format!("{files} 份本体：合规 {passed}，不合规 {failed}，不合规项 {violations} 处。")
+        },
+        "不合规项按规则、字段、原因逐条列在下面；改本体后复跑即接上。".to_string(),
+        "relations 保留在 YAML 中，不解析、不参与判定。".to_string(),
+    ];
+    if failed > 0 {
+        conclusion.push("判据正本：docs/dev-guide/provider.md 第 4 节的本体子集规则。".to_string());
+    }
+
+    let info = ValidatedInfo {
+        files,
+        passed,
+        failed,
+        violations,
+        validations,
+    };
+
+    Report {
+        category,
+        from: None,
+        to: None,
+        source: None,
+        trace: vec![
+            Step {
+                name: "装载".to_string(),
+                status: StepStatus::Done,
+                note: Some(format!("读取 {files} 个本体文件")),
+            },
+            Step {
+                name: "校验".to_string(),
+                status: StepStatus::Done,
+                note: Some("逐项核实体、识别字段、on_conflict、属性子集与白名单约束".to_string()),
+            },
+            Step {
+                name: "结论".to_string(),
+                status: StepStatus::Done,
+                note: None,
+            },
+        ],
+        results: Results {
+            loaded: None,
+            analyzed: None,
+            translation: None,
+            calibrated: None,
+            validated: Some(info),
+        },
+        relations: Vec::new(),
+        conclusion,
+        pending: None,
+    }
+}
+
+// ───────────────────────── CLI 入口 ─────────────────────────
+
+/// 执行 `ontology validate`：读文件 → 逐份校验 → 渲染 → `--strict` 判定。
+///
+/// 文件读不到或 YAML 解析失败按错误退出；不合规是报告事实，`--strict` 才转非零。
+pub fn run(files: &[PathBuf], options: &Options) -> Result<(), String> {
+    match options.format.as_str() {
+        "md" | "json" => {}
+        other => return Err(format!("未知输出格式 {other}，只支持 md 或 json")),
+    }
+
+    let mut validations = Vec::with_capacity(files.len());
+    for file in files {
+        let text = std::fs::read_to_string(file)
+            .map_err(|e| format!("读取 {} 失败：{e}", file.display()))?;
+        let label = file.display().to_string();
+        validations.push(validate_text(&label, &text)?);
+    }
+
+    let report = build_report(validations);
+    let text = match options.format.as_str() {
+        "md" => render_markdown(&report),
+        _ => format!("{}\n", render_json(&report)?),
+    };
+    match &options.out {
+        Some(path) => {
+            std::fs::write(path, text).map_err(|e| format!("写入 {} 失败：{e}", path.display()))?;
+        }
+        None => print!("{text}"),
+    }
+
+    let failed = report
+        .results
+        .validated
+        .as_ref()
+        .map_or(0, |validated| validated.failed);
+    if options.strict && failed > 0 {
+        return Err(format!("严格模式：有 {failed} 份本体不合规"));
+    }
+    Ok(())
+}
+
+// ───────────────────────── 测试 ─────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = include_str!("../../examples/ontology/customer.yaml");
+
+    fn validate(text: &str) -> OntologyValidation {
+        validate_text("demo.yaml", text).expect("应能解析")
+    }
+
+    fn rules(validation: &OntologyValidation) -> Vec<&str> {
+        validation
+            .violations
+            .iter()
+            .map(|violation| violation.rule.as_str())
+            .collect()
+    }
+
+    /// 合规定本全绿：解析出的实体、识别字段、属性清单与约束都写上报告。
+    #[test]
+    fn 合规本体校验全绿且交代解析内容() {
+        let validation = validate(SAMPLE);
+        assert!(validation.valid, "合规模本不该有不合规项");
+        assert!(validation.violations.is_empty());
+        assert_eq!(validation.entity.as_deref(), Some("客户"));
+        let identity = validation.identity.as_ref().expect("识别规则在");
+        assert_eq!(identity.by.as_deref(), Some("credit_code"));
+        assert_eq!(identity.on_conflict.as_deref(), Some("quarantine"));
+        let names: Vec<&str> = validation
+            .attributes
+            .iter()
+            .map(|attribute| attribute.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["credit_code", "name", "cust_type", "phone"]);
+        assert_eq!(validation.constraints.len(), 2);
+
+        let report = build_report(vec![validation]);
+        let validated = report.results.validated.as_ref().expect("校验维在");
+        assert_eq!(validated.files, 1);
+        assert_eq!(validated.passed, 1);
+        assert_eq!(validated.failed, 0);
+        let markdown = render_markdown(&report);
+        assert!(markdown.contains("实体：客户"));
+        assert!(markdown.contains("识别字段：credit_code"));
+        assert!(markdown.contains("属性（4）"));
+        assert!(markdown.contains("约束（2）"));
+    }
+
+    /// entity 非「客户」报出，规则与字段都写清。
+    #[test]
+    fn 实体非客户报出() {
+        let validation = validate(&SAMPLE.replace("entity: 客户", "entity: 产品"));
+        assert!(!validation.valid);
+        let violation = validation
+            .violations
+            .iter()
+            .find(|v| v.rule == "entity")
+            .expect("应报 entity");
+        assert_eq!(violation.field, "entity");
+        assert!(violation.reason.contains("产品"));
+    }
+
+    /// 识别字段不是 required + unique 字段报出，缺失也报出。
+    #[test]
+    fn 识别字段不满足必填唯一报出() {
+        let text = SAMPLE.replace(
+            "credit_code: {type: string, required: true, unique: true}",
+            "credit_code: {type: string, required: true}",
+        );
+        let validation = validate(&text);
+        let violation = validation
+            .violations
+            .iter()
+            .find(|v| v.rule == "identity.by")
+            .expect("应报 identity.by");
+        assert_eq!(violation.field, "identity.by");
+        assert!(violation.reason.contains("unique"));
+
+        let missing = validate(&SAMPLE.replace("by: credit_code", "by: phone"));
+        assert!(rules(&missing).contains(&"identity.by"));
+        let missing_by = validate(&SAMPLE.replace("  by: credit_code\n", ""));
+        assert!(rules(&missing_by).contains(&"identity.by"));
+    }
+
+    /// on_conflict 非 quarantine 报出。
+    #[test]
+    fn on_conflict非quarantine报出() {
+        let validation = validate(&SAMPLE.replace("on_conflict: quarantine", "on_conflict: merge"));
+        let violation = validation
+            .violations
+            .iter()
+            .find(|v| v.rule == "identity.on_conflict")
+            .expect("应报 identity.on_conflict");
+        assert_eq!(violation.field, "identity.on_conflict");
+        assert!(violation.reason.contains("merge"));
+    }
+
+    /// 属性类型超出 string / enum 报出。
+    #[test]
+    fn 属性类型超出子集报出() {
+        let validation = validate(&SAMPLE.replace(
+            "{type: string, required: true}",
+            "{type: integer, required: true}",
+        ));
+        let violation = validation
+            .violations
+            .iter()
+            .find(|v| v.rule == "attributes.type")
+            .expect("应报 attributes.type");
+        assert!(violation.field.ends_with(".type"));
+        assert!(violation.reason.contains("integer"));
+    }
+
+    /// 属性子集外的键报出。
+    #[test]
+    fn 属性子集外的键报出() {
+        let validation = validate(&SAMPLE.replace(
+            "name:         {type: string, required: true}",
+            "name:         {type: string, required: true, default: x}",
+        ));
+        let violation = validation
+            .violations
+            .iter()
+            .find(|v| v.rule == "attributes.keys")
+            .expect("应报 attributes.keys");
+        assert_eq!(violation.field, "attributes.name.default");
+    }
+
+    /// 非白名单约束报出，白名单两条保留。
+    #[test]
+    fn 非白名单约束报出() {
+        let validation = validate(&SAMPLE.replace(
+            "  - \"name 不可为空\"",
+            "  - \"name 不可为空\"\n  - \"phone 不可重复\"",
+        ));
+        let violation = validation
+            .violations
+            .iter()
+            .find(|v| v.rule == "constraints")
+            .expect("应报 constraints");
+        assert_eq!(violation.field, "constraints[2]");
+        assert!(violation.reason.contains("phone 不可重复"));
+        assert_eq!(validation.constraints.len(), 2);
+    }
+
+    /// 报告四维分工：本体校验挂 validated 维，JSON 同源。
+    #[test]
+    fn 报告挂在校验维且json同源() {
+        let report = build_report(vec![validate(SAMPLE)]);
+        assert!(report.results.validated.is_some());
+        assert!(report.results.calibrated.is_none());
+        assert!(report.results.loaded.is_none());
+        let json = render_json(&report).expect("应能序列化");
+        assert!(json.contains("\"validated\""));
+        assert!(json.contains("\"valid\": true"));
+    }
+}

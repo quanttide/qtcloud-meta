@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.0-alpha.4；三条子命令可用
+状态 已实现并发布 0.1.0-beta.1；四条子命令可用
 接口类型 本地命令行；纯本地计算，不请求 provider、不联网
 事实源 `src/cli/src/main.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应开发指南 [dev-guide/cli.md](../dev-guide/cli.md)
@@ -15,7 +15,7 @@
 
 · 纯本地计算：只读本地 YAML 表（或编译进二进制的内置快照）与命令行列出的 YAML 文件，不请求 provider、不联网、不调 LLM。
 · 只读、只出报告：现有命令不写任何表，不做裁决；判断由拿报告的一侧做。
-· 已实现三条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）。
+· 已实现四条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）。
 · 未实现（照实注明）：本体写入命令（录入、审批、写回只有方案）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
 · 表装载：从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`，找到读文件，找不到回落内置快照；报告装载步注明来源（`文件 <路径>` 或 `内置快照（当前目录向上未找到表目录）`）。
 
@@ -43,6 +43,7 @@ cargo run -- paradigm within qtcloud-work-cli
 qtcloud-meta paradigm within  <范式>                 [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta paradigm between <源范式> <目标范式>     [--format md|json] [--out <路径>]
 qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta ontology validate <本体文件...>         [--format md|json] [--out <路径>] [--strict]
 ```
 
 2.3 输出与退出码
@@ -60,6 +61,7 @@ qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out
 | 映射表 | `examples/between/<源>--<目标>.yaml` | 否 | 键由源与目标拼出；没表不算错误，停在第 4 步 |
 | 标准属性表 | `examples/property/standard.yaml` | 否 | 文件优先、快照保底；先自检再校准 |
 | 校准目标 | 命令行列出的 YAML 文件（一个以上） | 是 | 逐键走查；标准表自身被跳过 |
+| 本体子集 | 命令行列出的本体 YAML（如 `examples/ontology/customer.yaml`） | 是 | 按 provider 规格第 4 节逐项核 |
 
 内置快照：三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`；三张映射表 `qtcloud-code-cli--qtcloud-work-cli`、`qtcloud-work-cli--qtcloud-meta-cli-category`、`qtcloud-meta-cli-category--qtcloud-code-cli`；一份标准表。
 
@@ -72,6 +74,7 @@ qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out
 | `paradigm within <范式>` | 范式内分析：装载 → 分析 → 报告 | 范式标识符 | `--format` 默认 `md`；`--out`；`--strict` | 范式内报告（md/json） | 0；错误或 strict 失败 1 |
 | `paradigm between <源> <目标>` | 范式间五步：选定 → 映射 → 冲突 → 缺失 → 结论 | 源范式、目标范式 | `--format` 默认 `md`；`--out`；无 `--strict` | 范式间报告（md/json） | 0（含缺规则停机）；未注册或错误 1 |
 | `property calibrate <FILE...>` | 属性校准：字段用法对标准属性表逐条核 | 至少一个 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 属性校准报告（md/json） | 0；错误或 strict 失败 1 |
+| `ontology validate <FILE...>` | 本体校验：按 provider 规格第 4 节的本体子集逐项核 | 至少一个本体 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 本体校验报告（md/json） | 0；错误或 strict 失败 1 |
 
 —
 
@@ -229,9 +232,61 @@ JSON 字段：`category`（标准表 `name`）、`source`（标准表 `version`�
 
 —
 
-7. 输入文件格式
+7. `ontology validate`
 
-7.1 本体（`examples/paradigm/<标识>.yaml`）
+7.1 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|:--|:--|:--|:--|:--|
+| `files` | 位置参数（一个或多个） | 是 | — | 要校验的本体 YAML 文件，值名 `FILE` |
+| `--format` | 值 | 否 | `md` | 输出格式，只认 `md` 或 `json` |
+| `--out` | 路径 | 否 | — | 输出文件路径，缺省打印到 stdout |
+| `--strict` | 开关 | 否 | 关 | 严格模式：任一本体不合规即非零退出 |
+
+7.2 校验规则（判据正本：`docs/dev-guide/provider.md` 第 4 节）
+
+1. `entity`：本期必须为「客户」，缺失、非字符串或不等于客户都算不合规。
+2. `identity.by`：必须存在且指向 `attributes` 中 `required: true` 且 `unique: true` 的字段；缺失、不在属性表、缺 required 或缺 unique 分别列项。
+3. `identity.on_conflict`：本期仅支持 `quarantine`；缺失、非字符串或其它值都算不合规。
+4. `attributes.*`：只支持 `type` 为 `string` / `enum`；属性定义键只认 `type`、`required`、`unique`、`pattern`、`values`；`required` / `unique` 须为布尔值，`pattern` 须编译得过，`enum` 须声明非空字符串 `values`。
+5. `constraints`：只识别两条白名单——`cust_type=企业 时 credit_code 必填`、`name 不可为空`；其它项逐条报出。
+6. `relations`：保留在 YAML 中，不解析、不参与判定。
+
+· 不合规项逐条给规则、字段、原因；文件读不到或 YAML 解析失败算命令错误（退出码 1），不合规是报告事实，只有 `--strict` 才转非零。
+
+7.3 报告
+
+```text
+# 本体校验报告：<文件路径 | N 个本体文件>
+
+- 装载：读取 N 个本体文件
+- 校验：逐项核实体、识别字段、on_conflict、属性子集与白名单约束
+
+## 校验结果
+- N 个文件：合规 P，不合规 F，不合规项 V 处
+
+### <文件>：合规
+- 实体：客户
+- 识别字段：credit_code（on_conflict: quarantine）
+- 属性（4）：credit_code（type=string，required，unique）；name（type=string，required）；cust_type（type=enum，values=企业、个人）；phone（type=string，pattern=^1[0-9]{10}$）
+- 约束（2）：cust_type=企业 时 credit_code 必填；name 不可为空
+
+### <文件>：不合规（1 处）
+- …
+- 不合规项：
+  - [identity.by] identity.by：识别字段 credit_code 未声明 unique: true
+
+## 结论
+1. …
+```
+
+JSON 字段：`category`（单文件为文件路径，多文件为「N 个本体文件」）、`trace`（三步：`装载`、`校验`、`结论`，均 `Done`）、`results.validated`（`files`、`passed`、`failed`、`violations`、`validations[{file,valid,entity,identity{by,on_conflict},attributes[{name,type?,required?,unique?,pattern?,values?}],constraints[...],violations[{rule,field,reason}]}]`）、`conclusion`。
+
+—
+
+8. 输入文件格式
+
+8.1 本体（`examples/paradigm/<标识>.yaml`）
 
 ```yaml
 name: QtcloudMetaCliCategory        # 必填，进报告标题
@@ -256,7 +311,7 @@ axioms:                             # 可选，领域公理
 · `axioms` 缺省为空；未知公理类型或 `constraint` 不是 `min: N` 按错误返回。
 · 结构公理只对关系种类 `Subsumption`、`Parthood`、`Causation`、`Opposition` 发布，其它种类不发布。
 
-7.2 映射表（`examples/between/<源>--<目标>.yaml`）
+8.2 映射表（`examples/between/<源>--<目标>.yaml`）
 
 ```yaml
 mappings:
@@ -269,14 +324,14 @@ conflicts:
 · 只认 `conflicts[].type == true_conflict`，其它类型忽略、继续；`resolution` 可缺省。
 · 表里没有这个键：视为「没有规则」（停机），不是错误；解析失败才是错误。
 
-7.3 标准属性表（`examples/property/standard.yaml`）
+8.3 标准属性表（`examples/property/standard.yaml`）
 
 ```yaml
 name: qtcloud-property-standard
 version: "1.0"
 properties:
   - name: name
-    category: identity        # 英文机器名，且属九条标准属性之一
+    category: identity        # 英文机器名，且属二十条标准属性之一
     status: confirmed         # confirmed / suspected，缺省按 suspected
     type: string              # OpenAPI 数据类型
     pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
@@ -285,47 +340,69 @@ properties:
 
 字段：`name`（必填，唯一）、`category`（必填，英文机器名）、`status`（`confirmed` / `suspected`）、`type`（必填，六种 OpenAPI 类型之一）、`format`（目前值校验只识别 `uuid`）、`pattern`（正则）、`enum`（非空字符串列表）、`description`。
 
-7.4 校准目标
+8.4 校准目标
 
 · 任意 YAML 文档（映射与序列都会被走查）；TOML 契约不在靶内。
 · 只有键名与标准属性同名才算命中；嵌套键也走查（如 `label.zh` 里的 `zh` 若不是标准属性也进待收录）。
 · 值校验目前只对 `type: string` 的属性做 `enum`、`pattern`、`format: uuid` 与「必须是字符串」检查；标准里出现其它 `type` 时按未实现处理，不误报。
 
+8.5 本体子集（`examples/ontology/customer.yaml`）
+
+```yaml
+entity: 客户
+identity:
+  by: credit_code
+  on_conflict: quarantine
+attributes:
+  credit_code: {type: string, required: true, unique: true}
+  name:         {type: string, required: true}
+  cust_type:    {type: enum, values: [企业, 个人]}
+  phone:        {type: string, pattern: "^1[0-9]{10}$"}
+relations:
+  - 隶属于: 客户
+constraints:
+  - "cust_type=企业 时 credit_code 必填"
+  - "name 不可为空"
+```
+
+· 字段与有效性判据在 `docs/dev-guide/provider.md` 第 4 节；`relations` 保留但不解析。
+· 标准表已同步本体子集字段（`entity` / `identity` / `by` / `on_conflict` / `attributes` / `required` / `unique` / `pattern` / `values` / `relations` / `constraints`，归 `ontology` 组，共 20 条属性）。
+
 —
 
-8. 报告公共结构
+9. 报告公共结构
 
-三份报告共用 `Report`（JSON 顶层字段）：
+四份报告共用 `Report`（JSON 顶层字段）：
 
 | 字段 | 类型 | 说明 |
 |:--|:--|:--|
-| `category` | string | 报告标题：范式内是本体 `name`；范式间是「源 → 目标」；属性校准是标准表 `name` |
+| `category` | string | 报告标题：范式内是本体 `name`；范式间是「源 → 目标」；属性校准是标准表 `name`；本体校验是文件路径（多文件为「N 个本体文件」） |
 | `from` / `to` | string | 仅范式间，可机读的源与目标名 |
-| `source` | string | 范式内填本体 `source`；属性校准填标准表 `version` |
+| `source` | string | 范式内填本体 `source`；属性校准填标准表 `version`；其余不出现 |
 | `trace` | array | 过程轨迹：`{name, status, note?}`；`status` 取 `Done` / `Skipped` / `Pending` |
-| `results` | object | 四个可选字段：`loaded`（范式内）、`analyzed`（范式内）、`translation`（范式间）、`calibrated`（属性校准） |
+| `results` | object | 五个可选字段：`loaded`（范式内）、`analyzed`（范式内）、`translation`（范式间）、`calibrated`（属性校准）、`validated`（本体校验） |
 | `relations` | array | 关系清单：`{from, kind, to, derived}`；范式内填，其它为空 |
 | `conclusion` | array | 结论句子列表 |
 | `pending` | string | 范式间缺规则时的 change_request 编号；与 `conclusion` 不同时出现 |
 
-Markdown 版式分派：`results.calibrated` 有值出门属性校准版，否则 `results.loaded` 有值出范式内版，再否则出范式间版。
+Markdown 版式分派：`results.validated` 有值出本体校验版，否则 `results.calibrated` 有值出属性校准版，否则 `results.loaded` 有值出范式内版，再否则出范式间版。
 
 —
 
-9. 开关语义
+10. 开关语义
 
 | 开关 | 适用 | 语义 |
 |:--|:--|:--|
-| `--format <md|json>` | 三条命令 | 默认 `md`；只认 `md` 或 `json`，其它值报错「未知输出格式 …，只支持 md 或 json」并退出 1 |
-| `--out <路径>` | 三条命令 | 给路径则把报告文本写入文件、不打 stdout；写文件失败报「写入 <路径> 失败：…」并退出 1 |
-| `--strict` | `within`、`calibrate` | 报告照常输出；在返回前检查失败计数，`within` 看三组公理 `failed` 之和，`calibrate` 看 `calibrated.failed`；大于 0 返回错误并退出 1。`between` 没有此开关，缺规则不算失败 |
+| `--format <md|json>` | 四条命令 | 默认 `md`；只认 `md` 或 `json`，其它值报错「未知输出格式 …，只支持 md 或 json」并退出 1 |
+| `--out <路径>` | 四条命令 | 给路径则把报告文本写入文件、不打 stdout；写文件失败报「写入 <路径> 失败：…」并退出 1 |
+| `--strict` | `within`、`calibrate`、`ontology validate` | 报告照常输出；在返回前检查失败计数，`within` 看三组公理 `failed` 之和，`calibrate` 看 `calibrated.failed`，`ontology validate` 看 `validated.failed`；大于 0 返回错误并退出 1。`between` 没有此开关，缺规则不算失败 |
 
-· 格式校验位置：`between` 与 `calibrate` 在装载前校验；`within` 在装载并装配报告之后按格式分支校验。
+· 格式校验位置：`between`、`calibrate`、`ontology validate` 在装载前校验；`within` 在装载并装配报告之后按格式分支校验。
 · `--out` 与 `--strict` 同时用：报告先写入文件，再以严格模式返回错误。
 
 —
 
-10. 错误与退出码
+11. 错误与退出码
 
 | 场景 | 错误信息（stderr 前缀「错误：」或报告内） | 退出码 |
 |:--|:--|:--|
@@ -341,15 +418,17 @@ Markdown 版式分派：`results.calibrated` 有值出门属性校准版，否�
 | 未知公理类型或约束 | 未知的公理类型 <类型> / constraint 只支持 min: N，收到 …（进领域公理失败项） | 0（`within --strict` 时 1） |
 | `within --strict` 有公理失败 | 严格模式：有 N 条公理失败 | 1 |
 | `calibrate --strict` 有属性失败 | 严格模式：有 N 处属性校准失败 | 1 |
+| `ontology validate --strict` 有本体不合规 | 严格模式：有 N 份本体不合规 | 1 |
 | 位置参数缺失或未知选项 | clap 报错（stderr 用法提示） | 非 0 |
 
 · 属性校准的校准失败是报告事实，不算命令错误；只有文件读不到、YAML 解析失败、标准自检不过或 `--strict` 命中才退出 1。
+· 本体校验的不合规是报告事实，不算命令错误；只有文件读不到、YAML 解析失败或 `--strict` 命中才退出 1。
 
 —
 
-11. 示例（节选）
+12. 示例（节选）
 
-11.1 范式内（JSON 为节选）
+12.1 范式内（JSON 为节选）
 
 ```bash
 qtcloud-meta paradigm within qtcloud-meta-cli-category --format json
@@ -381,7 +460,7 @@ qtcloud-meta paradigm within qtcloud-meta-cli-category --format json
 }
 ```
 
-11.2 范式间（有表）
+12.2 范式间（有表）
 
 ```bash
 qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
@@ -396,7 +475,7 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 - 结论：ContractConfig → Artifact；CodeConfig → Criterion；AlignResult → Outcome；CodeEvidence → WorkRecord；CodeSymbolTable → Catalog；CodeSymbol → Entry
 ```
 
-11.3 范式间（反向无表，停在第 4 步，退出码 0）
+12.3 范式间（反向无表，停在第 4 步，退出码 0）
 
 ```bash
 qtcloud-meta paradigm between qtcloud-work-cli qtcloud-code-cli
@@ -410,7 +489,7 @@ qtcloud-meta paradigm between qtcloud-work-cli qtcloud-code-cli
 - 挂起：cr-map-QtcloudWorkCli-QtcloudCodeCli 等人类定义规则
 ```
 
-11.4 属性校准
+12.4 属性校准
 
 ```bash
 qtcloud-meta property calibrate your-table.yaml --strict
@@ -420,7 +499,7 @@ qtcloud-meta property calibrate your-table.yaml --strict
 # 属性校准报告：qtcloud-property-standard
 
 - 装载：标准表来源：文件 <路径>/examples/property/standard.yaml
-- 标准自检：9 条属性：type 都是 OpenAPI 类型，pattern 编译得过，枚举非空
+- 标准自检：20 条属性：type 都是 OpenAPI 类型，pattern 编译得过，枚举非空
 - 校准：1 个文件：命中 2 处，通过 1，失败 1，待收录 3 处
 
 ## 校准
@@ -436,3 +515,41 @@ qtcloud-meta property calibrate your-table.yaml --strict
 ```
 
 （`--strict` 且失败 1 处：报告先输出，stderr 打「错误：严格模式：有 1 处属性校准失败」，退出码 1。）
+
+12.5 本体校验
+
+```bash
+qtcloud-meta ontology validate examples/ontology/customer.yaml
+```
+
+```text
+# 本体校验报告：examples/ontology/customer.yaml
+
+- 装载：读取 1 个本体文件
+- 校验：逐项核实体、识别字段、on_conflict、属性子集与白名单约束
+
+## 校验结果
+- 1 个文件：合规 1，不合规 0，不合规项 0 处
+
+### examples/ontology/customer.yaml：合规
+- 实体：客户
+- 识别字段：credit_code（on_conflict: quarantine）
+- 属性（4）：credit_code（type=string，required，unique）；name（type=string，required）；cust_type（type=enum，values=企业、个人）；phone（type=string，pattern=^1[0-9]{10}$）
+- 约束（2）：cust_type=企业 时 credit_code 必填；name 不可为空
+
+## 结论
+1. 1 份本体全部合规：实体、识别字段、属性清单与白名单约束都落在子集内。
+2. 不合规项按规则、字段、原因逐条列在下面；改本体后复跑即接上。
+3. relations 保留在 YAML 中，不解析、不参与判定。
+```
+
+不合规时多出「不合规项」清单，如：
+
+```text
+### demo.yaml：不合规（1 处）
+- …
+- 不合规项：
+  - [identity.by] identity.by：识别字段 credit_code 未声明 unique: true
+```
+
+（`--strict` 且不合规 1 份：报告先输出，stderr 打「错误：严格模式：有 1 份本体不合规」，退出码 1。）

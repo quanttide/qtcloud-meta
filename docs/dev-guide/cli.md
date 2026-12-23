@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.0-alpha.4；三条子命令可用，本体写入与 `between` 拆分尚未实现
+状态 已实现并发布 0.1.0-beta.1；四条子命令可用，本体写入与 `between` 拆分尚未实现
 工程位置 `src/cli/`
 事实源 `src/cli/src/` 源码与 `src/cli/Cargo.toml`；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应接口参考 [api-references/cli.md](../api-references/cli.md)
@@ -16,7 +16,7 @@
 1.1 定位
 
 · 系统的元认知工具：把「什么算一致」立成概念体系，拿命令行去照系统写下的资料。
-· 三条子命令已实现：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）。
+· 四条子命令已实现：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）。
 · 只出事实不做裁决：报告列事实与轨迹，判断由拿报告的一侧做；规则写死，不调 LLM。
 
 1.2 边界
@@ -44,6 +44,7 @@ src/cli/
 │       ├── common.rs           共用 Report / Step / Results / 渲染出口 / 向上找表
 │       ├── within.rs           范式内：本体装载、构造、分析、报告
 │       ├── property.rs         属性校准：标准表装载、自检、逐键核对、报告
+│       ├── ontology.rs         本体校验：本体子集规则逐项核、报告
 │       └── between/
 │           ├── mod.rs          只做再导出（外部入口仍是 between::run）
 │           ├── common.rs       五步骨架、change_request、三张表读取
@@ -52,8 +53,11 @@ src/cli/
 │   ├── paradigm/*.yaml         本体正本（三份）
 │   ├── between/*.yaml          映射表正本（三条走向）
 │   ├── property/standard.yaml  标准属性表正本
+│   ├── ontology/customer.yaml  本体子集样例（provider 规格第 4 节）
 │   ├── paradigm_within.rs      调用示例
 │   └── paradigm_between.rs     调用示例
+├── tests/
+│   └── ontology_cli.rs         本体校验命令进程级测试（退出码与输出）
 ├── scripts/
 │   ├── validate-version.sh     对齐 tag 与 Cargo.toml 版本
 │   └── validate-changelog.sh   查 CHANGELOG 条目
@@ -62,12 +66,13 @@ src/cli/
 
 2.2 模块职责
 
-· `main.rs`：clap 解析 `paradigm` / `property` 及子命令，装 `Options`，调各模块 `run()`，`finish` 把 `Result<(), String>` 转退出码。
+· `main.rs`：clap 解析 `paradigm` / `property` / `ontology` 及子命令，装 `Options`，调各模块 `run()`，`finish` 把 `Result<(), String>` 转退出码。
 · `lib.rs`：库入口，`pub mod paradigm;`；二进制与 `examples/` 共用这一层。
 · `paradigm/common.rs`：一份 `Report`（`trace` 过程维度 + `results` 结果维度 + `relations` / `conclusion` / `pending`），Markdown 与 JSON 两个出口共用；`find_table_file` 负责向上找表。
 · `paradigm/within.rs`：读本体 YAML（`OntologyDef` / `ConceptDef` / `EdgeDef` / `AxiomDef`），转成 `lau-category-theory` 的 `FiniteCategory`，跑范式定律、结构公理、领域公理、复合与派生。
 · `paradigm/between/common.rs` 与 `unify.rs`：固定五步「选定范式 → 映射翻译 → 冲突检查 → 规则缺失 → 输出结论」；缺规则生成 `change_request` 停在原地，不算错误。
 · `paradigm/property.rs`：读标准属性表（`Standard` / `PropertyDef`），先标准自检，再逐文件逐键核对；标准外字段进待收录清单。
+· `paradigm/ontology.rs`：按 `provider.md` 第 4 节的本体子集逐项核（实体「客户」、识别字段 required+unique、`on_conflict: quarantine`、属性 type/键子集、两条白名单约束）；不合规项列规则、字段、原因，合规时交代解析出的实体、识别字段、属性清单与约束；`relations` 不解析。
 
 2.3 依赖
 
@@ -99,6 +104,7 @@ src/cli/
 
 · `paradigm between`：`between::run` → `common::drive` 校验格式、经 `registered` 读两端本体（未注册写「未注册，停」报告并返回错误）→ `unify::run` 读映射表 `examples/between/<源>--<目标>.yaml` → `build_report` 五步装配 → `emit` 写 stdout 或 `--out`。缺规则是停机位：返回 `Ok(())`，报告 `pending` 写 `cr-map-<源名>-<目标名>`。
 · `property calibrate`：`property::run` → `load_standard` 读 `examples/property/standard.yaml`（文件优先、快照保底）并 `standard_self_check` → 逐文件 `calibrate_text` / `walk` / `check_value` → `build_report` → 渲染输出 → `--strict` 判失败。
+· `ontology validate`：`ontology::run` → 逐文件 `validate_text`（YAML → `Value`，按子集规则核 entity / attributes / identity / constraints）→ `build_report` 挂 `results.validated` → 渲染输出 → `--strict` 有不合规转非零。
 
 —
 
@@ -106,7 +112,7 @@ src/cli/
 
 4.1 加一个子命令
 
-1. 在 `src/main.rs` 的 `Commands` / `ParadigmCommands` / `PropertyCommands` 里加 clap 变体与字段；选项沿用现有风格：`#[arg(long, default_value = "md")] format`、`#[arg(long)] out`、`#[arg(long)] strict`。
+1. 在 `src/main.rs` 的 `Commands` / `ParadigmCommands` / `PropertyCommands` / `OntologyCommands` 里加 clap 变体与字段；选项沿用现有风格：`#[arg(long, default_value = "md")] format`、`#[arg(long)] out`、`#[arg(long)] strict`。
 2. 在 `src/paradigm/` 下新建模块，实现 `pub fn run(..., &Options) -> Result<(), String>`；`Options` 与报告结构照现有模块放在自己文件里。
 3. 在 `src/paradigm/mod.rs` 加 `pub mod ...;`；如需外部调用再在 `lib.rs` 可达。
 4. 报告走 `common::Report`；如果在 `results` 里加新维度，改 `common.rs` 的 `Results` 字段、`render_markdown` 的分派分支，并配一个版式函数。
@@ -118,7 +124,8 @@ src/cli/
 · 范式内（`src/paradigm/within.rs`）：新结构公理种类改 `STRUCTURAL_KINDS`；新领域公理类型改 `check_axiom` 的分支与 `parse_min` 一类约束解析；新报告字段改本文件的结果结构体与 `build_report`，并改 `common.rs` 的 `render_within`。
 · 范式间（`src/paradigm/between/`）：五步骨架、`Narration`、`assemble_report`、`change_request_id`、缺规则填表提示都在 `common.rs`；融合型自己的映射读取、冲突判定与结论在 `unify.rs`。将来加对接型照此分工多一个模块，共享层不动。映射表 schema 在 `unify.rs` 的 `BetweenDef` / `MappingDef` / `ConflictDef`。
 · 属性校准（`src/paradigm/property.rs`）：标准自检项改 `standard_self_check`；单处值校验改 `check_value`（目前只实现 `type == "string"` 的 `enum` / `pattern` / `format: uuid`）；走查范围改 `walk`；标准表 schema 在 `Standard` / `PropertyDef`。
-· 三份报告共用的字段在 `src/paradigm/common.rs` 的 `Report` / `Step` / `Results`，改一处三个出口同步。
+· 本体校验（`src/paradigm/ontology.rs`）：子集判据改 `validate_text` / `check_attribute` / `check_identity`（白名单、实体名、允许类型与属性键都是文件头常量）；校验结果结构在 `OntologyValidation` / `Violation` / `ValidatedInfo`。
+· 四份报告共用的字段在 `src/paradigm/common.rs` 的 `Report` / `Step` / `Results`，改一处四个出口同步。
 
 —
 
@@ -134,7 +141,7 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo fmt --check
 ```
 
-· 测试 16 条：范式内 4、范式间 3、属性校准 9；名单跑 `cargo test -- --list` 看。
+· 测试 27 条：范式内 4、范式间 3、属性校准 9、本体校验 8、进程级 3；名单跑 `cargo test -- --list` 看。
 · 发布门另加 `cargo publish --dry-run --locked`。
 · 手动看报告：
 
@@ -143,6 +150,7 @@ cd src/cli
 cargo run -- paradigm within qtcloud-work-cli [--format json] [--out <路径>] [--strict]
 cargo run -- paradigm between qtcloud-code-cli qtcloud-work-cli
 cargo run -- property calibrate your-table.yaml
+cargo run -- ontology validate examples/ontology/customer.yaml [--format json] [--out <路径>] [--strict]
 cargo run --example paradigm_within
 cargo run --example paradigm_between
 ```
@@ -153,7 +161,7 @@ cargo run --example paradigm_between
 
 6. 发布
 
-· 推 tag `cli/v<版本>`（如 `cli/v0.1.0-alpha.4`）触发 `release-cli` 流水线，五个作业依次：
+· 推 tag `cli/v<版本>`（如 `cli/v0.1.0-beta.1`）触发 `release-cli` 流水线，五个作业依次：
   1. `check`：`scripts/validate-version.sh` 校验 tag 版本与 `Cargo.toml` 的 `version` 一致；`scripts/validate-changelog.sh` 要求 `CHANGELOG.md` 有 `## [<版本>]` 小节。
   2. `quality-gates`：上文四条（fmt、test、clippy、publish dry-run）。
   3. `build-binaries`：三平台矩阵构建——`x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`。
@@ -171,6 +179,7 @@ cargo run --example paradigm_between
 · 范式间只查表：映射表没有校验（`from` 不在源本体、`to` 不在目标本体都能通过），`between` 不跑 `within` 的任何检查；冲突类型只认 `true_conflict`，其它类型忽略、继续；翻完之后的结构校验（函子定律）未实现。
 · 范式内公理类型只有 `cardinality` 的 `min: N`；结构公理只认四类规范关系；图性质（自环、互指、无边概念）不查。
 · 属性校准只核 YAML（TOML 契约不在靶内），校准值校验只实现 `type: string`，其它 OpenAPI 类型不误报、按未实现处理；标准表自身被跳过（尺子不是测量对象）；标准外字段不算错，进待收录清单，`--strict` 只对失败生效。
+· 本体校验按 provider 规格第 4 节的固定子集判，只认单一实体「客户」与两条白名单约束；`relations` 保留但不解析、不参与判定；文件读不到或 YAML 解析失败算命令错误，不合规是报告事实，`--strict` 才转非零。
 · `src/cli/docs/` 内文档全部标 `clarifying`，按 `src/cli/CONTRIBUTING.md` 不是事实源；命令实现以 `src/cli` 代码为准。
 
 —

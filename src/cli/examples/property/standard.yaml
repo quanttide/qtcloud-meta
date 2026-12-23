@@ -62,3 +62,61 @@ properties:
     status: confirmed
     type: string
     description: 一段话说清它是什么，管到哪，收什么不收什么。
+  # 本体子集字段（provider 规格第 4 节的 ontology/customer.yaml 口径）
+  - name: entity
+    category: ontology
+    status: confirmed
+    type: string
+    description: 本体描述的实体，本期固定为「客户」。
+  - name: identity
+    category: ontology
+    status: confirmed
+    type: object
+    description: 识别规则，含 by 与 on_conflict。
+  - name: by
+    category: ontology
+    status: confirmed
+    type: string
+    description: 识别字段名，必须指向 required 且 unique 的属性。
+  - name: on_conflict
+    category: ontology
+    status: confirmed
+    type: string
+    enum: [quarantine]
+    description: 识别冲突的处置方式，本期仅支持 quarantine。
+  - name: attributes
+    category: ontology
+    status: confirmed
+    type: object
+    description: 属性定义表，键为属性名，值为类型与约束。
+  - name: required
+    category: ontology
+    status: confirmed
+    type: boolean
+    description: 属性是否必填。
+  - name: unique
+    category: ontology
+    status: confirmed
+    type: boolean
+    description: 属性是否唯一。
+  - name: pattern
+    category: ontology
+    status: confirmed
+    type: string
+    description: 字符串属性的正则约束。
+  - name: values
+    category: ontology
+    status: confirmed
+    type: array
+    description: enum 属性的取值列表。
+  - name: relations
+    category: ontology
+    status: confirmed
+    type: array
+    description: 关系声明；保留在文件中，本期不解析、不参与计算。
+  - name: constraints
+    category: ontology
+    status: confirmed
+    type: array
+    description: 约束白名单，本期仅识别两条。
+

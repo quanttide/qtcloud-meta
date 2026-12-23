@@ -1,7 +1,7 @@
 //! qtcloud-meta CLI 入口。参数解析在这一层，范式分析的实现在库里。
 
 use clap::{Parser, Subcommand};
-use qtcloud_meta_cli::paradigm::{between, property, within};
+use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -22,6 +22,11 @@ enum Commands {
     Property {
         #[command(subcommand)]
         sub: PropertyCommands,
+    },
+    /// 本体校验
+    Ontology {
+        #[command(subcommand)]
+        sub: OntologyCommands,
     },
 }
 
@@ -75,6 +80,25 @@ enum PropertyCommands {
     },
 }
 
+#[derive(Subcommand, Debug)]
+enum OntologyCommands {
+    /// 本体校验：按 provider 规格第 4 节的本体子集规则逐项核一份本体 YAML
+    Validate {
+        /// 要校验的本体 YAML 文件
+        #[arg(value_name = "FILE", required = true)]
+        files: Vec<PathBuf>,
+        /// 输出格式：md 或 json
+        #[arg(long, default_value = "md")]
+        format: String,
+        /// 输出文件路径，缺省打印到 stdout
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// 严格模式：任一本体不合规即非零退出
+        #[arg(long)]
+        strict: bool,
+    },
+}
+
 fn main() -> std::process::ExitCode {
     let cli = Cli::parse();
     match cli.command {
@@ -115,6 +139,21 @@ fn main() -> std::process::ExitCode {
                     strict,
                 };
                 finish(property::run(&files, &options))
+            }
+        },
+        Commands::Ontology { sub } => match sub {
+            OntologyCommands::Validate {
+                files,
+                format,
+                out,
+                strict,
+            } => {
+                let options = ontology::Options {
+                    format,
+                    out,
+                    strict,
+                };
+                finish(ontology::run(&files, &options))
             }
         },
     }

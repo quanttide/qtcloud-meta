@@ -410,6 +410,7 @@ pub fn build_report(standard: &Standard, source: &str, info: CalibratedInfo) -> 
             analyzed: None,
             translation: None,
             calibrated: Some(info),
+            validated: None,
         },
         relations: Vec::new(),
         conclusion,
@@ -447,9 +448,9 @@ mod tests {
     fn 标准表装载并通过自检() {
         let standard = standard();
         assert_eq!(standard.name, "qtcloud-property-standard");
-        assert_eq!(standard.properties.len(), 9);
+        assert_eq!(standard.properties.len(), 20);
         standard_self_check(&standard).expect("自检应通过");
-        // 分组用英文机器名：五个组各归其位。
+        // 分组用英文机器名：原有五个组各归其位，本体子集字段归 ontology 组。
         let categories: Vec<&str> = standard
             .properties
             .iter()
@@ -466,7 +467,18 @@ mod tests {
                 "classification",
                 "location",
                 "status",
-                "content"
+                "content",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology",
+                "ontology"
             ]
         );
     }

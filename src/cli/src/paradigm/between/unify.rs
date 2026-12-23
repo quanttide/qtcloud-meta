@@ -110,6 +110,7 @@ pub fn build_report(
                     analyzed: None,
                     translation: None,
                     calibrated: None,
+                    validated: None,
                 },
             },
         );
@@ -161,6 +162,7 @@ pub fn build_report(
                 analyzed: None,
                 translation: Some(translation),
                 calibrated: None,
+                validated: None,
             },
         },
     )

@@ -13,6 +13,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 
 use super::between::TranslationInfo;
+use super::ontology::ValidatedInfo;
 use super::property::CalibratedInfo;
 use super::within::{AnalyzedInfo, LoadedInfo, RelationInfo};
 
@@ -86,6 +87,8 @@ pub struct Results {
     pub translation: Option<Vec<TranslationInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calibrated: Option<CalibratedInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub validated: Option<ValidatedInfo>,
 }
 
 /// 一份报告：过程轨迹 + 结果，外加关系清单、结论、挂起项三个公共出口。
@@ -113,7 +116,9 @@ pub struct Report {
 
 /// Markdown 出口；按 results 里有哪一维选版式，三个模块共用这一个出口。
 pub fn render_markdown(report: &Report) -> String {
-    if report.results.calibrated.is_some() {
+    if report.results.validated.is_some() {
+        render_ontology(report)
+    } else if report.results.calibrated.is_some() {
         render_property(report)
     } else if report.results.loaded.is_some() {
         render_within(report)
@@ -274,4 +279,100 @@ fn render_property(report: &Report) -> String {
         out.push_str(&format!("{}. {line}\n", index + 1));
     }
     out
+}
+
+/// 本体校验版式：三步轨迹 + 逐份摘要（合规交代实体、识别字段、属性清单与约束，
+/// 不合规逐条列规则、字段、原因）。
+fn render_ontology(report: &Report) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("# 本体校验报告：{}\n\n", report.category));
+    for step in &report.trace {
+        if let Some(note) = &step.note {
+            out.push_str(&format!("- {}：{note}\n", step.name));
+        }
+    }
+    if let Some(validated) = &report.results.validated {
+        out.push_str(&format!(
+            "\n## 校验结果\n- {} 个文件：合规 {}，不合规 {}，不合规项 {} 处\n",
+            validated.files, validated.passed, validated.failed, validated.violations
+        ));
+        for validation in &validated.validations {
+            let status = if validation.valid {
+                "合规".to_string()
+            } else {
+                format!("不合规（{} 处）", validation.violations.len())
+            };
+            out.push_str(&format!("\n### {}：{status}\n", validation.file));
+            out.push_str(&format!(
+                "- 实体：{}\n",
+                validation.entity.as_deref().unwrap_or("（未解析到）")
+            ));
+            let (by, on_conflict) = match &validation.identity {
+                Some(identity) => (
+                    identity.by.as_deref().unwrap_or("（缺失）"),
+                    identity.on_conflict.as_deref().unwrap_or("（缺失）"),
+                ),
+                None => ("（缺失）", "（缺失）"),
+            };
+            out.push_str(&format!("- 识别字段：{by}（on_conflict: {on_conflict}）\n"));
+            if validation.attributes.is_empty() {
+                out.push_str("- 属性（0）：（无）\n");
+            } else {
+                let items: Vec<String> =
+                    validation.attributes.iter().map(render_attribute).collect();
+                out.push_str(&format!(
+                    "- 属性（{}）：{}\n",
+                    validation.attributes.len(),
+                    items.join("；")
+                ));
+            }
+            if validation.constraints.is_empty() {
+                out.push_str("- 约束（0）：（无）\n");
+            } else {
+                out.push_str(&format!(
+                    "- 约束（{}）：{}\n",
+                    validation.constraints.len(),
+                    validation.constraints.join("；")
+                ));
+            }
+            if !validation.violations.is_empty() {
+                out.push_str("- 不合规项：\n");
+                for violation in &validation.violations {
+                    out.push_str(&format!(
+                        "  - [{}] {}：{}\n",
+                        violation.rule, violation.field, violation.reason
+                    ));
+                }
+            }
+        }
+    }
+    out.push_str("\n## 结论\n");
+    for (index, line) in report.conclusion.iter().enumerate() {
+        out.push_str(&format!("{}. {line}\n", index + 1));
+    }
+    out
+}
+
+fn render_attribute(attribute: &super::ontology::AttributeInfo) -> String {
+    let mut parts = Vec::new();
+    if let Some(typ) = &attribute.typ {
+        parts.push(format!("type={typ}"));
+    }
+    if attribute.required == Some(true) {
+        parts.push("required".to_string());
+    }
+    if attribute.unique == Some(true) {
+        parts.push("unique".to_string());
+    }
+    if let Some(pattern) = &attribute.pattern {
+        parts.push(format!("pattern={pattern}"));
+    }
+    if let Some(values) = &attribute.values {
+        parts.push(format!("values={}", values.join("、")));
+    }
+    if parts.is_empty() {
+        attribute.name.clone()
+    } else {
+        format!("{}（{}）", attribute.name, parts.join("，"))
+    }
 }
