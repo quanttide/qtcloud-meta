@@ -4,9 +4,9 @@
 
 ## 仓库现状
 
-qtcloud-meta（量潮元云）位于 `domains/quanttide-code/apps/qtcloud-meta`，是 quanttide-code 的子模块：独立提交、独立推送，父仓库只更新指针。
+qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`，是 quanttide-meta 的子模块：独立提交、独立推送，父仓库只更新指针。
 
-仓库四块：`docs/` 是三层方案的事实源；`src/cli` 是已实现的命令行（三条命令，crates.io 发到 0.1.0-alpha.4），其文档在 [CLI 文档](../../src/cli/docs/index.md)；`src/lite` 是微信小程序（首页 + 标准范畴只读展示）；`src/studio` 是工作台子包（设计定稿，实现未开工）。此前的旧 `src/studio` 已迁出至归档仓 platform/studio，新工作台设计见 [studio 交互设计](studio.md)。
+仓库几块：`docs/` 是三层方案与各端位文档的事实源；`src/cli` 是已实现的命令行（三条命令，crates.io 发到 0.1.0-alpha.4），其文档在 [CLI 文档](../../src/cli/docs/index.md)；`src/lite` 是微信小程序（首页 + 标准范畴只读展示）；`src/studio` 是工作台子包（设计定稿，实现未开工）；`src/site` 是对外介绍页（`meta.cloud.quanttide.com`）；`src/provider` 是服务端（现行为服务骨架与身份回查）。此前的旧 `src/studio` 已迁出至归档仓 platform/studio，新工作台设计见 [studio 交互设计](studio.md)。
 
 目录结构：
 
@@ -17,7 +17,13 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-code/apps/qtcloud-meta`�
 - `src/cli/`：已实现的命令行工程与它的文档（`src/cli/docs/`），见 [CLI 文档](../../src/cli/docs/index.md)；
 - `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页），尚未开工；
 - `src/lite/`：微信小程序（Taro 4 + React + TS）——首页与标准范畴展示页，照子包惯例带自己的 README 与 CHANGELOG，发布 tag `lite/vX.Y.Z`；构建产物 `dist/` 不入库；
-- `src/studio/`：工作台子包——README 指向设计文档，带自己的 CHANGELOG，发布 tag `studio/vX.Y.Z`。
+- `src/studio/`：工作台子包——README 指向设计文档，带自己的 CHANGELOG，发布 tag `studio/vX.Y.Z`；
+- `src/site/`：对外介绍页（Vite + React + TS）——站点 `meta.cloud.quanttide.com`，发布 tag `site/vX.Y.Z`，其文档见 `src/site/README.md`；
+- `src/provider/`：服务端（Go 单二进制 + FC 3.0）——现行只有服务骨架与身份回查（`/healthz`、`/version`、`/me`，经 `api.quanttide.com/qtcloud-meta`），发布 tag `provider/vX.Y.Z`，见 [provider 文档](../../src/provider/README.md)；
+- `docs/dev-guide/provider.md` / `docs/api-references/provider.md`：基于 OSS 的主数据与本体整合规格与文件级 API 契约（**草案，未实现**）；
+- `docs/dev-guide/cli.md` / `docs/api-references/cli.md`：命令行工程与子命令参考；
+- `docs/api-references/studio.md`：只读工作台的数据读面（尚未开工）；
+- `manifests/terraform/`：云资源清单（FC、数据桶、站点模块），见 [其 README](../../manifests/terraform/README.md)。
 
 文档用雪花写作法逐层分解：`index.md` 建立对平台的全局想象，过程展开到用户指南，结构与实现细节展开到本文件。新增内容先判断归属，不把细节写回 `index.md`。接手后的阅读顺序：`docs/index.md` → `docs/user-guide/index.md` → 本文件；要上手命令另看 [CLI 用户指南](../../src/cli/docs/user-guide/index.md)。
 

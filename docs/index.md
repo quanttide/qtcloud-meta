@@ -30,3 +30,5 @@ L3 · 范式层管理不同方法论的本体如何共存、映射与切换，�
 
 - [用户指南](user-guide/index.md)：从使用者角度走完本体写入与范式分析两个过程，含完整示例与审批页面说明。
 - [开发指南](dev-guide/index.md)：仓库现状、整体结构图、核心表结构、本体示例、抽取 Prompt、技术选型与日常维护任务。
+- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜草案）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）
+- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜草案）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）

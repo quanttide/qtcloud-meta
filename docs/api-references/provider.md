@@ -45,8 +45,10 @@ https://{bucket}.{oss-endpoint}
 示例：
 
 ```text
-https://mdm-mvp.oss-cn-shanghai.aliyuncs.com
+https://qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
 ```
+
+本项目另有一个标准 API 网关根：`https://api.quanttide.com/qtcloud-meta`。当前该网关仅上线 `GET /healthz`、`GET /version`、`GET /me` 三个端点（其中 `/me` 透传 `Authorization` 回查身份云）；本文其余文件级接口均为草案，不在本版实现。
 
 2.2 认证
 
@@ -321,7 +323,7 @@ HTTP 错误码 说明
 
 ```http
 PUT /inbox/crm_C100_20261224T100000Z.json HTTP/1.1
-Host: mdm-mvp.oss-cn-shanghai.aliyuncs.com
+Host: qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
 Content-Type: application/json
 
 {
@@ -341,7 +343,7 @@ Content-Type: application/json
 
 ```http
 GET /mapping/crm/C100.json HTTP/1.1
-Host: mdm-mvp.oss-cn-shanghai.aliyuncs.com
+Host: qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
 ```
 
 ```json
@@ -356,7 +358,7 @@ Host: mdm-mvp.oss-cn-shanghai.aliyuncs.com
 
 ```http
 GET /golden/customer/MDM-C-000123.json HTTP/1.1
-Host: mdm-mvp.oss-cn-shanghai.aliyuncs.com
+Host: qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
 ```
 
 ```json
