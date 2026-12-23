@@ -52,16 +52,6 @@ func (l Layout) mappingKey(sourceSys, sourceID string) string {
 	return l.MappingPrefix + sourceSys + "/" + sourceID + ".json"
 }
 
-// InboxKey 是 REST 创建端点写入的 inbox 对象键：<source_sys>_<source_id>.json。
-// 同一 source_sys + source_id 重投覆盖同一个对象，不积垃圾。
-func (l Layout) InboxKey(sourceSys, sourceID string) string {
-	prefix := l.InboxPrefix
-	if prefix != "" && !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
-	return prefix + sourceSys + "_" + sourceID + ".json"
-}
-
 // Source 是黄金记录里的来源条目。
 type Source struct {
 	Sys      string `json:"sys"`

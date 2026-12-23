@@ -10,6 +10,15 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-beta.3] - 2026-12-24
+
+### Removed
+
+- 下线 `beta.2` 的 REST 写入端点 `POST /records`：删除 `internal/api/records.go` 与 `records_test.go`，路由不再注册写面，CORS 回到只放行 `GET`/`HEAD`/`OPTIONS`（`OPTIONS` 预检仍回 204），`cmd/server` 撤掉只为该端点装配的依赖。
+- `internal/mdm` 撤掉只为提交侧导出的 `ValidateInbox` 与 `Layout.InboxKey`；消费侧 `parseInbox` 与 `process` / `rebuild-index` 子命令不变。
+- 端点只剩只读：`GET /healthz`、`GET /version`、`GET /me`、`GET /categories`、`GET /categories/{name}`；服务端不提供写入/查询 HTTP API，数据面是对象存储文件级接口（`ontology/`、`golden/`、`mapping/`、`counter/`、`inbox/`、`quarantine/`），处理仍由 `process` 子命令触发，索引重建仍由 `rebuild-index` 触发。
+- 文档同步：README 路由表、`docs/api-references/provider.md` 写入端点章节、`docs/dev-guide/provider.md` 第 8、9 节去掉提交侧校验与 `POST /records`，口径回到对象存储文件级。
+
 ## [provider/v0.1.0-beta.2] - 2026-12-24
 
 ### Added

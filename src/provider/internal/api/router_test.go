@@ -60,7 +60,7 @@ func newTestServerWithCategories(t *testing.T, cats *Categories) (*httptest.Serv
 	up := startMockAuth(t)
 	auth := identity.New(up.URL + "/qtcloud-auth")
 	auth.HTTPClient = &http.Client{Timeout: 15 * time.Second}
-	srv := httptest.NewServer(Router(auth, cats, nil))
+	srv := httptest.NewServer(Router(auth, cats))
 	t.Cleanup(srv.Close)
 	return srv, up.URL
 }
@@ -251,7 +251,7 @@ func TestMeMapsUpstreamFailuresTo502(t *testing.T) {
 		auth := identity.New(deadURL + "/qtcloud-auth")
 		auth.HTTPClient = &http.Client{Timeout: 200 * time.Millisecond}
 		cats, _ := loadTestCategories(t)
-		provider := httptest.NewServer(Router(auth, cats, nil))
+		provider := httptest.NewServer(Router(auth, cats))
 		t.Cleanup(provider.Close)
 
 		resp := getMe(t, provider.URL, "Bearer ok")

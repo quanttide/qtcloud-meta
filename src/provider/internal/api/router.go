@@ -9,9 +9,10 @@ import (
 )
 
 // Router 路由表（Go 1.22+ 方法 + 路径模式）。路径不带 /api/v1 一类前缀，
-// 资源直挂根路径。本版含存活/版本/身份回查、范畴只读端点与记录创建端点
-// POST /records；不提供同步查询 API，消费仍由 process 子命令完成。
-func Router(auth *identity.Client, cats *Categories, records *Records) http.Handler {
+// 资源直挂根路径。本版只有只读端点：存活/版本/身份回查与范畴只读端点；
+// 不提供写入或同步查询 API，数据面是对象存储文件级接口，消费仍由
+// process 子命令完成。
+func Router(auth *identity.Client, cats *Categories) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", handleHealthz)
@@ -21,9 +22,6 @@ func Router(auth *identity.Client, cats *Categories, records *Records) http.Hand
 	catsHandler := NewCategoriesHandler(cats)
 	mux.HandleFunc("GET /categories", catsHandler.ServeList)
 	mux.HandleFunc("GET /categories/{name}", catsHandler.ServeGET)
-
-	recordsHandler := NewRecordsHandler(records)
-	mux.HandleFunc("POST /records", recordsHandler.ServePOST)
 
 	return mux
 }

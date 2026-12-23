@@ -430,20 +430,6 @@ func parseInbox(raw []byte) (InboxRecord, *ontology.Violation) {
 	return rec, nil
 }
 
-// ValidateInbox 用 mdm 现有口径校验一份父登记原始对象：先解析 inbox 外壳
-// （source_sys/source_id/data 必填与格式），再按本体校验 data。
-// 供 REST 创建端点与串行消费共用同一套校验规则，避免提交侧与消费侧口径分叉。
-func ValidateInbox(raw []byte, ont *ontology.Ontology) (InboxRecord, *ontology.Violation) {
-	rec, violation := parseInbox(raw)
-	if violation != nil {
-		return rec, violation
-	}
-	if violation := ont.ValidateData(rec.Data); violation != nil {
-		return rec, violation
-	}
-	return rec, nil
-}
-
 func isSafeID(s string) bool {
 	if s == "" {
 		return false
