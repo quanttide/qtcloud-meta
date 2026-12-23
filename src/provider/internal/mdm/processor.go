@@ -46,16 +46,16 @@ func (p *Processor) now() time.Time {
 	return time.Now()
 }
 
-// Process 一轮串行消费：列举 inbox/*.json 按对象名排序逐个处理。
+// Process 一轮串行消费：列举 inbox/*.json 按对象名排序，按 slug 对应本体逐个处理。
 //
 // 本体或索引损坏时停止消费、不动任何 inbox 对象并返回错误；单条数据异常
 // 进 quarantine 并写 .error.json，随后删除 inbox 原对象。
-func (p *Processor) Process() (Result, error) {
-	ont, err := p.loadOntology()
+func (p *Processor) Process(slug string) (Result, error) {
+	ont, err := p.loadOntology(slug)
 	if err != nil {
 		return Result{}, err
 	}
-	index, err := p.loadIndex()
+	index, err := p.loadIndex(slug)
 	if err != nil {
 		return Result{}, err
 	}
@@ -97,7 +97,7 @@ func (p *Processor) Process() (Result, error) {
 			continue
 		}
 
-		outcome, _, rule, reason, err := p.processRecord(ont, index, rec, now)
+		outcome, _, rule, reason, err := p.processRecord(ont, slug, index, rec, now)
 		if err != nil {
 			return res, err
 		}
@@ -120,13 +120,14 @@ func (p *Processor) Process() (Result, error) {
 	return res, nil
 }
 
-func (p *Processor) loadOntology() (*ontology.Ontology, error) {
-	raw, found, err := p.st.Get(p.layout.OntologyKey)
+func (p *Processor) loadOntology(slug string) (*ontology.Ontology, error) {
+	key := p.layout.OntologyKey(slug)
+	raw, found, err := p.st.Get(key)
 	if err != nil {
-		return nil, fmt.Errorf("读取本体 %s 失败：%w", p.layout.OntologyKey, err)
+		return nil, fmt.Errorf("读取本体 %s 失败：%w", key, err)
 	}
 	if !found {
-		return nil, fmt.Errorf("本体文件不存在：%s，停止消费", p.layout.OntologyKey)
+		return nil, fmt.Errorf("%w：%s，停止消费", ErrOntologyNotFound, key)
 	}
 	ont, err := ontology.Parse(raw)
 	if err != nil {
@@ -135,8 +136,8 @@ func (p *Processor) loadOntology() (*ontology.Ontology, error) {
 	return ont, nil
 }
 
-func (p *Processor) loadIndex() (map[string]string, error) {
-	key := p.layout.IndexKey()
+func (p *Processor) loadIndex(slug string) (map[string]string, error) {
+	key := p.layout.IndexKey(slug)
 	raw, found, err := p.st.Get(key)
 	if err != nil {
 		return nil, fmt.Errorf("读取索引 %s 失败：%w", key, err)
@@ -154,10 +155,11 @@ func (p *Processor) loadIndex() (map[string]string, error) {
 	return index, nil
 }
 
-func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]string, rec InboxRecord, now time.Time) (outcome, mdmID, rule, reason string, err error) {
+func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map[string]string, rec InboxRecord, now time.Time) (outcome, mdmID, rule, reason string, err error) {
 	fields := ont.KnownData(rec.Data)
-	idVal, ok := fields[ont.Identity.By]
-	if !ok || strings.TrimSpace(idVal) == "" {
+	idRaw, ok := fields[ont.Identity.By]
+	idVal, isStr := idRaw.(string)
+	if !ok || !isStr || strings.TrimSpace(idVal) == "" {
 		return outcomeQuarantine, "", "identity", fmt.Sprintf("识别字段缺失：%s", ont.Identity.By), nil
 	}
 	src := Source{Sys: rec.SourceSys, ID: rec.SourceID, SyncedAt: rec.SyncedAt}
@@ -177,13 +179,13 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 			return "", "", "", "", fmt.Errorf("解析映射 %s 失败：%w", mapKey, err)
 		}
 		id := mapping.MDMID
-		gkey := p.layout.GoldenKey(id)
+		gkey := p.layout.GoldenKey(slug, id)
 		g, gFound, err := p.getGolden(gkey)
 		if err != nil {
 			return "", "", "", "", err
 		}
 		if gFound {
-			existing := g.Fields[ont.Identity.By]
+			existing, _ := g.Fields[ont.Identity.By].(string)
 			if existing != idVal {
 				return outcomeQuarantine, "", "conflict",
 					fmt.Sprintf("识别字段 %s 与黄金记录不一致：已有=%q 新值=%q", ont.Identity.By, existing, idVal), nil
@@ -192,7 +194,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 			if err := p.putGolden(gkey, g); err != nil {
 				return "", "", "", "", err
 			}
-			if err := p.setIndex(index, idVal, id); err != nil {
+			if err := p.setIndex(slug, index, idVal, id); err != nil {
 				return "", "", "", "", err
 			}
 			return outcomeMerged, id, "", "", nil
@@ -206,14 +208,14 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 		if err := p.putGolden(gkey, g); err != nil {
 			return "", "", "", "", err
 		}
-		if err := p.setIndex(index, idVal, id); err != nil {
+		if err := p.setIndex(slug, index, idVal, id); err != nil {
 			return "", "", "", "", err
 		}
 		return outcomeCreated, id, "", "", nil
 	}
 
 	if id, hit := index[idVal]; hit {
-		gkey := p.layout.GoldenKey(id)
+		gkey := p.layout.GoldenKey(slug, id)
 		g, gFound, err := p.getGolden(gkey)
 		if err != nil {
 			return "", "", "", "", err
@@ -222,7 +224,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 			return outcomeQuarantine, "", "conflict",
 				fmt.Sprintf("索引指向的黄金记录不存在：%s", id), nil
 		}
-		existing := g.Fields[ont.Identity.By]
+		existing, _ := g.Fields[ont.Identity.By].(string)
 		if existing != idVal {
 			return outcomeQuarantine, "", "conflict",
 				fmt.Sprintf("识别字段 %s 与索引指向的黄金记录不一致：已有=%q 新值=%q", ont.Identity.By, existing, idVal), nil
@@ -231,7 +233,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 		if err := p.putGolden(gkey, g); err != nil {
 			return "", "", "", "", err
 		}
-		if err := p.setIndex(index, idVal, id); err != nil {
+		if err := p.setIndex(slug, index, idVal, id); err != nil {
 			return "", "", "", "", err
 		}
 		if err := p.putMapping(mapKey, Mapping{MDMID: id, SourceSys: rec.SourceSys, SourceID: rec.SourceID}); err != nil {
@@ -241,7 +243,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 	}
 
 	// 未命中：新建写序 counter 取号 → mapping 占位 → 黄金记录 → index。
-	id, err := p.allocateMDMID()
+	id, err := p.allocateMDMID(slug, ont.IDPrefix)
 	if err != nil {
 		return "", "", "", "", err
 	}
@@ -249,35 +251,36 @@ func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]strin
 		return "", "", "", "", err
 	}
 	g := newGolden(id, fields, src, nowStr)
-	gkey := p.layout.GoldenKey(id)
+	gkey := p.layout.GoldenKey(slug, id)
 	if err := p.putGolden(gkey, g); err != nil {
 		return "", "", "", "", err
 	}
-	if err := p.setIndex(index, idVal, id); err != nil {
+	if err := p.setIndex(slug, index, idVal, id); err != nil {
 		return "", "", "", "", err
 	}
 	return outcomeCreated, id, "", "", nil
 }
 
-func (p *Processor) allocateMDMID() (string, error) {
-	raw, found, err := p.st.Get(p.layout.CounterKey)
+func (p *Processor) allocateMDMID(slug, prefix string) (string, error) {
+	key := p.layout.CounterKey(slug)
+	raw, found, err := p.st.Get(key)
 	if err != nil {
-		return "", fmt.Errorf("读取计数器 %s 失败：%w", p.layout.CounterKey, err)
+		return "", fmt.Errorf("读取计数器 %s 失败：%w", key, err)
 	}
 	seq := 0
 	if found {
 		s := strings.TrimSpace(string(raw))
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 0 {
-			return "", fmt.Errorf("计数器 %s 损坏：%q", p.layout.CounterKey, s)
+			return "", fmt.Errorf("计数器 %s 损坏：%q", key, s)
 		}
 		seq = n
 	}
 	seq++
-	if err := p.st.Put(p.layout.CounterKey, []byte(strconv.Itoa(seq))); err != nil {
-		return "", fmt.Errorf("写计数器 %s 失败：%w", p.layout.CounterKey, err)
+	if err := p.st.Put(key, []byte(strconv.Itoa(seq))); err != nil {
+		return "", fmt.Errorf("写计数器 %s 失败：%w", key, err)
 	}
-	return fmt.Sprintf("MDM-C-%06d", seq), nil
+	return fmt.Sprintf("%s%06d", prefix, seq), nil
 }
 
 func (p *Processor) getGolden(key string) (*Golden, bool, error) {
@@ -317,7 +320,7 @@ func (p *Processor) putMapping(key string, m Mapping) error {
 	return nil
 }
 
-func (p *Processor) setIndex(index map[string]string, idVal, mdmID string) error {
+func (p *Processor) setIndex(slug string, index map[string]string, idVal, mdmID string) error {
 	if index[idVal] == mdmID {
 		return nil
 	}
@@ -326,7 +329,7 @@ func (p *Processor) setIndex(index map[string]string, idVal, mdmID string) error
 	if err != nil {
 		return fmt.Errorf("序列化索引失败：%w", err)
 	}
-	key := p.layout.IndexKey()
+	key := p.layout.IndexKey(slug)
 	if err := p.st.Put(key, raw); err != nil {
 		return fmt.Errorf("写索引 %s 失败：%w", key, err)
 	}

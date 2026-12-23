@@ -25,24 +25,24 @@ type SubmitResult struct {
 // 黄金记录 / index / counter），冲突等无法判定的情况写 quarantine 与
 // .error.json 并返回 quarantined。内部存储、本体或索引故障一律返回 error，
 // 不伪装成功。
-func (p *Processor) Submit(raw []byte) (SubmitResult, error) {
+func (p *Processor) Submit(slug string, raw []byte) (SubmitResult, error) {
 	rec, violation := parseInbox(raw)
 	if violation != nil {
 		return SubmitResult{Status: SubmitValidationFailed, Rule: violation.Rule, Reason: violation.Reason}, nil
 	}
-	ont, err := p.loadOntology()
+	ont, err := p.loadOntology(slug)
 	if err != nil {
 		return SubmitResult{}, err
 	}
 	if violation := ont.ValidateData(rec.Data); violation != nil {
 		return SubmitResult{Status: SubmitValidationFailed, Rule: violation.Rule, Reason: violation.Reason}, nil
 	}
-	index, err := p.loadIndex()
+	index, err := p.loadIndex(slug)
 	if err != nil {
 		return SubmitResult{}, err
 	}
 	now := p.now()
-	outcome, mdmID, rule, reason, err := p.processRecord(ont, index, rec, now)
+	outcome, mdmID, rule, reason, err := p.processRecord(ont, slug, index, rec, now)
 	if err != nil {
 		return SubmitResult{}, err
 	}

@@ -6,14 +6,15 @@ import (
 	"strings"
 )
 
-// RebuildIndex 离线扫描 golden/customer/*.json 重建 golden/customer/index.json。
+// RebuildIndex 离线扫描某 slug 的 golden/{slug}/*.json 重建 index.json。
 // 索引损坏时人工运行；不读旧 index.json，也不修改黄金记录本身。
-func (p *Processor) RebuildIndex() (int, error) {
-	ont, err := p.loadOntology()
+func (p *Processor) RebuildIndex(slug string) (int, error) {
+	ont, err := p.loadOntology(slug)
 	if err != nil {
 		return 0, err
 	}
-	objs, err := p.st.List(p.layout.GoldenPrefix)
+	prefix := p.layout.GoldenPrefixFor(slug)
+	objs, err := p.st.List(prefix)
 	if err != nil {
 		return 0, fmt.Errorf("列举黄金记录失败：%w", err)
 	}
@@ -24,7 +25,7 @@ func (p *Processor) RebuildIndex() (int, error) {
 		if strings.HasSuffix(key, "/") || !strings.HasSuffix(key, ".json") {
 			continue
 		}
-		rel := strings.TrimPrefix(key, p.layout.GoldenPrefix)
+		rel := strings.TrimPrefix(key, prefix)
 		if strings.Contains(rel, "/") || rel == "index.json" {
 			continue
 		}
@@ -39,7 +40,7 @@ func (p *Processor) RebuildIndex() (int, error) {
 		if err != nil {
 			return count, fmt.Errorf("解析黄金记录 %s 失败：%w", key, err)
 		}
-		idVal, ok := g.Fields[ont.Identity.By]
+		idVal, ok := g.Fields[ont.Identity.By].(string)
 		if !ok || strings.TrimSpace(idVal) == "" {
 			return count, fmt.Errorf("黄金记录 %s 缺少识别字段 %s", key, ont.Identity.By)
 		}
@@ -53,7 +54,7 @@ func (p *Processor) RebuildIndex() (int, error) {
 	if err != nil {
 		return count, fmt.Errorf("序列化索引失败：%w", err)
 	}
-	key := p.layout.IndexKey()
+	key := p.layout.IndexKey(slug)
 	if err := p.st.Put(key, raw); err != nil {
 		return count, fmt.Errorf("写索引 %s 失败：%w", key, err)
 	}

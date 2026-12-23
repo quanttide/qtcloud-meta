@@ -13,7 +13,7 @@ func WriteJSON(w http.ResponseWriter, v any, status int) {
 }
 
 // WriteError 是错误响应的唯一出口：{"error":{"code","message"}}，
-// 客户端只按这一种形状解析错误。
+// 调用方只按这一种形状解析错误。
 func WriteError(w http.ResponseWriter, code string, message string, status int) {
 	WriteJSON(w, map[string]any{
 		"error": map[string]string{"code": code, "message": message},

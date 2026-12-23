@@ -1,82 +1,149 @@
 package ontology
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
-const sampleOntology = `entity: 客户
+const sampleOntology = `slug: category
+entity: 范畴
 identity:
-  by: credit_code
+  by: name
   on_conflict: quarantine
+id_prefix: MDM-F-
 attributes:
-  credit_code: {type: string, required: true, unique: true}
-  name:         {type: string, required: true}
-  cust_type:    {type: enum, values: [企业, 个人]}
-  phone:        {type: string, pattern: "^1[0-9]{10}$"}
-relations:
-  - 隶属于: 客户
+  name:  {type: string, required: true, unique: true}
+  label: {type: string, required: true}
+  grid:  {type: enum, values: [statement, procedural, ungridded]}
+  row:   {type: string}
+  col:   {type: string}
+  role:  {type: string}
 constraints:
-  - "cust_type=企业 时 credit_code 必填"
-  - "name 不可为空"
+  - "grid=ungridded 时 role 必填"
+  - "label 不可为空"
 `
 
-// 验收：ontology/customer.yaml 可解析出 identity、attributes、两条白名单 constraints；
-// relations 保留但不解析。
+// testdata/ontology 下三份本体夹具（范畴、本体、黄金记录）都可解析且 slug/id_prefix 正确。
+func TestParseTestdataOntologyFixtures(t *testing.T) {
+	cases := []struct {
+		file       string
+		slug       string
+		entity     string
+		idPrefix   string
+		constraint int
+	}{
+		{"category.yaml", "category", "范畴", "MDM-F-", 2},
+		{"ontology.yaml", "ontology", "本体", "MDM-O-", 2},
+		{"golden.yaml", "golden", "黄金记录", "MDM-G-", 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.slug, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "ontology", tc.file))
+			if err != nil {
+				t.Fatalf("ReadFile: %v", err)
+			}
+			ont, err := Parse(raw)
+			if err != nil {
+				t.Fatalf("Parse(%s): %v", tc.file, err)
+			}
+			if ont.Slug != tc.slug || ont.Entity != tc.entity || ont.IDPrefix != tc.idPrefix {
+				t.Fatalf("解析结果 = slug:%q entity:%q id_prefix:%q", ont.Slug, ont.Entity, ont.IDPrefix)
+			}
+			if len(ont.ConstraintRules) != tc.constraint {
+				t.Fatalf("约束规则数 = %d, want %d", len(ont.ConstraintRules), tc.constraint)
+			}
+		})
+	}
+}
+
+// 验收：ontology/category.yaml 可解析出 identity、attributes 与解析后的约束规则。
 func TestParseValidOntology(t *testing.T) {
 	ont, err := Parse([]byte(sampleOntology))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if ont.Entity != "客户" {
+	if ont.Slug != "category" {
+		t.Fatalf("Slug = %q", ont.Slug)
+	}
+	if ont.Entity != "范畴" {
 		t.Fatalf("Entity = %q", ont.Entity)
 	}
-	if ont.Identity.By != "credit_code" || ont.Identity.OnConflict != "quarantine" {
+	if ont.IDPrefix != "MDM-F-" {
+		t.Fatalf("IDPrefix = %q", ont.IDPrefix)
+	}
+	if ont.Identity.By != "name" || ont.Identity.OnConflict != "quarantine" {
 		t.Fatalf("Identity = %+v", ont.Identity)
 	}
-	if len(ont.Attributes) != 4 {
-		t.Fatalf("Attributes 数量 = %d, want 4", len(ont.Attributes))
+	if len(ont.Attributes) != 6 {
+		t.Fatalf("Attributes 数量 = %d, want 6", len(ont.Attributes))
 	}
-	cc := ont.Attributes["credit_code"]
-	if cc.Type != "string" || !cc.Required || !cc.Unique {
-		t.Fatalf("credit_code = %+v", cc)
+	name := ont.Attributes["name"]
+	if name.Type != "string" || !name.Required || !name.Unique {
+		t.Fatalf("name = %+v", name)
 	}
-	ct := ont.Attributes["cust_type"]
-	if ct.Type != "enum" || len(ct.Values) != 2 || ct.Values[0] != "企业" || ct.Values[1] != "个人" {
-		t.Fatalf("cust_type = %+v", ct)
+	label := ont.Attributes["label"]
+	if label.Type != "string" || !label.Required {
+		t.Fatalf("label = %+v", label)
 	}
-	phone := ont.Attributes["phone"]
-	if phone.Type != "string" || phone.Pattern != "^1[0-9]{10}$" || phone.re == nil {
-		t.Fatalf("phone = %+v", phone)
+	grid := ont.Attributes["grid"]
+	if grid.Type != "enum" || len(grid.Values) != 3 ||
+		grid.Values[0] != "statement" || grid.Values[1] != "procedural" || grid.Values[2] != "ungridded" {
+		t.Fatalf("grid = %+v", grid)
 	}
-	if len(ont.Constraints) != 2 || ont.Constraints[0] != ConstraintEnterpriseCreditCode || ont.Constraints[1] != ConstraintNameNotEmpty {
-		t.Fatalf("Constraints = %v", ont.Constraints)
+	if len(ont.Constraints) != 2 || len(ont.ConstraintRules) != 2 {
+		t.Fatalf("Constraints = %v, rules = %+v", ont.Constraints, ont.ConstraintRules)
+	}
+	cond := ont.ConstraintRules[0]
+	if cond.Kind != ConstraintConditionalRequired || cond.WhenAttr != "grid" || cond.WhenValue != "ungridded" || cond.Attr != "role" {
+		t.Fatalf("条件规则 = %+v", cond)
+	}
+	notEmpty := ont.ConstraintRules[1]
+	if notEmpty.Kind != ConstraintNotEmpty || notEmpty.Attr != "label" {
+		t.Fatalf("不可为空规则 = %+v", notEmpty)
+	}
+}
+
+// entity 只需非空，不限定取值。
+func TestParseAcceptsArbitraryNonEmptyEntity(t *testing.T) {
+	raw := strings.Replace(sampleOntology, "entity: 范畴", "entity: 供应商", 1)
+	ont, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatalf("entity 非空应可解析：%v", err)
+	}
+	if ont.Entity != "供应商" {
+		t.Fatalf("Entity = %q", ont.Entity)
 	}
 }
 
 func TestParseSupportsBlockAttributes(t *testing.T) {
-	raw := `entity: 客户
+	raw := `slug: category
+entity: 范畴
 identity:
-  by: credit_code
+  by: name
   on_conflict: quarantine
+id_prefix: MDM-F-
 attributes:
-  credit_code:
-    type: string
-    required: true
-    unique: true
   name:
     type: string
     required: true
+    unique: true
+  label:
+    type: string
+    required: true
 constraints:
-  - cust_type=企业 时 credit_code 必填
-  - name 不可为空
+  - label 不可为空
 `
 	ont, err := Parse([]byte(raw))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if !ont.Attributes["credit_code"].Required || !ont.Attributes["name"].Required {
+	if !ont.Attributes["name"].Required || !ont.Attributes["label"].Required {
 		t.Fatalf("块式属性没解析出来：%+v", ont.Attributes)
+	}
+	if len(ont.ConstraintRules) != 1 || ont.ConstraintRules[0].Attr != "label" {
+		t.Fatalf("块式约束没解析出来：%+v", ont.ConstraintRules)
 	}
 }
 
@@ -87,20 +154,40 @@ func TestParseRejectsInvalidOntology(t *testing.T) {
 		wantSub string
 	}{
 		{
-			name:    "entity 非客户",
-			raw:     strings.Replace(sampleOntology, "entity: 客户", "entity: 供应商", 1),
+			name:    "entity 为空",
+			raw:     strings.Replace(sampleOntology, "entity: 范畴", "entity:   ", 1),
 			wantSub: "entity",
 		},
 		{
+			name:    "slug 缺失",
+			raw:     strings.Replace(sampleOntology, "slug: category\n", "", 1),
+			wantSub: "slug",
+		},
+		{
+			name:    "slug 不合法",
+			raw:     strings.Replace(sampleOntology, "slug: category", "slug: 1_bad", 1),
+			wantSub: "slug",
+		},
+		{
+			name:    "id_prefix 缺失",
+			raw:     strings.Replace(sampleOntology, "id_prefix: MDM-F-\n", "", 1),
+			wantSub: "id_prefix",
+		},
+		{
+			name:    "id_prefix 不合法",
+			raw:     strings.Replace(sampleOntology, "id_prefix: MDM-F-", "id_prefix: MDM-CAT-", 1),
+			wantSub: "id_prefix",
+		},
+		{
 			name:    "identity.by 缺失",
-			raw:     strings.Replace(sampleOntology, "  by: credit_code\n", "", 1),
+			raw:     strings.Replace(sampleOntology, "  by: name\n", "", 1),
 			wantSub: "identity.by",
 		},
 		{
 			name: "identity.by 非 required+unique",
 			raw: strings.Replace(sampleOntology,
-				"  credit_code: {type: string, required: true, unique: true}",
-				"  credit_code: {type: string, required: true, unique: false}", 1),
+				"  name:  {type: string, required: true, unique: true}",
+				"  name:  {type: string, required: true, unique: false}", 1),
 			wantSub: "required:true 且 unique:true",
 		},
 		{
@@ -109,23 +196,53 @@ func TestParseRejectsInvalidOntology(t *testing.T) {
 			wantSub: "on_conflict",
 		},
 		{
-			name:    "非白名单 constraint",
-			raw:     strings.Replace(sampleOntology, "  - \"name 不可为空\"", "  - \"phone 必填\"", 1),
-			wantSub: "非白名单",
+			name:    "约束语法不合法",
+			raw:     strings.Replace(sampleOntology, `  - "label 不可为空"`, `  - "label 不能空"`, 1),
+			wantSub: "语法",
 		},
 		{
-			name:    "属性类型非 string/enum",
-			raw:     strings.Replace(sampleOntology, "phone:        {type: string", "phone:        {type: integer", 1),
+			name:    "约束指向不存在属性",
+			raw:     strings.Replace(sampleOntology, `  - "label 不可为空"`, `  - "ghost 不可为空"`, 1),
+			wantSub: "不存在的属性",
+		},
+		{
+			name:    "条件属性不存在",
+			raw:     strings.Replace(sampleOntology, `"grid=ungridded 时 role 必填"`, `"ghost=ungridded 时 role 必填"`, 1),
+			wantSub: "不存在",
+		},
+		{
+			name:    "条件属性不是 enum",
+			raw:     strings.Replace(sampleOntology, `"grid=ungridded 时 role 必填"`, `"name=accounting 时 role 必填"`, 1),
+			wantSub: "不是 enum",
+		},
+		{
+			name:    "枚举取值不在 values",
+			raw:     strings.Replace(sampleOntology, `"grid=ungridded 时 role 必填"`, `"grid=floating 时 role 必填"`, 1),
+			wantSub: "枚举范围",
+		},
+		{
+			name:    "条件目标属性不存在",
+			raw:     strings.Replace(sampleOntology, `"grid=ungridded 时 role 必填"`, `"grid=ungridded 时 ghost 必填"`, 1),
+			wantSub: "不存在的属性",
+		},
+		{
+			name:    "属性类型非 string/enum/list",
+			raw:     strings.Replace(sampleOntology, "role:  {type: string}", "role:  {type: integer}", 1),
 			wantSub: "不支持",
 		},
 		{
+			name:    "list 属性带 values",
+			raw:     strings.Replace(sampleOntology, "role:  {type: string}", "role:  {type: list, values: [a]}", 1),
+			wantSub: "list",
+		},
+		{
 			name:    "enum 缺 values",
-			raw:     strings.Replace(sampleOntology, "cust_type:    {type: enum, values: [企业, 个人]}", "cust_type:    {type: enum}", 1),
+			raw:     strings.Replace(sampleOntology, "grid:  {type: enum, values: [statement, procedural, ungridded]}", "grid:  {type: enum}", 1),
 			wantSub: "values",
 		},
 		{
 			name:    "缺 entity",
-			raw:     strings.Replace(sampleOntology, "entity: 客户\n", "", 1),
+			raw:     strings.Replace(sampleOntology, "entity: 范畴\n", "", 1),
 			wantSub: "entity",
 		},
 	}
@@ -151,20 +268,37 @@ func mustParse(t *testing.T) *Ontology {
 	return ont
 }
 
-// 属性校验：必填 / 类型 / 枚举 / pattern / 两条白名单约束。
+func validCategoryData() map[string]any {
+	return map[string]any{
+		"name":  "accounting",
+		"label": "财务会计",
+		"grid":  "statement",
+		"row":   "A",
+		"col":   "1",
+	}
+}
+
+// 属性校验：必填 / 类型 / 枚举 / pattern / 解析出的约束规则。
 func TestValidateData(t *testing.T) {
 	ont := mustParse(t)
-	valid := map[string]any{
-		"credit_code": "91310000MA1KXXXX",
-		"name":        "某某科技有限公司",
-		"cust_type":   "企业",
-		"phone":       "13800000000",
-	}
+	valid := validCategoryData()
 	if v := ont.ValidateData(valid); v != nil {
 		t.Fatalf("合规数据不该报错：%+v", v)
 	}
-	if got, ok := ont.IdentityValue(valid); !ok || got != "91310000MA1KXXXX" {
+	if got, ok := ont.IdentityValue(valid); !ok || got != "accounting" {
 		t.Fatalf("IdentityValue = %q, %v", got, ok)
+	}
+
+	// grid=ungridded 时 role 必填；补上 role 即合法。
+	ungridded := validCategoryData()
+	ungridded["grid"] = "ungridded"
+	if v := ont.ValidateData(ungridded); v == nil || v.Rule != "constraint" ||
+		v.Reason != "grid=ungridded 时 role 必填" {
+		t.Fatalf("ungridded 缺 role 应报约束：%+v", v)
+	}
+	ungridded["role"] = "notes"
+	if v := ont.ValidateData(ungridded); v != nil {
+		t.Fatalf("ungridded 带 role 应合法：%+v", v)
 	}
 
 	cases := []struct {
@@ -173,18 +307,15 @@ func TestValidateData(t *testing.T) {
 		wantRule string
 		wantSub  string
 	}{
-		{"required name", func(m map[string]any) { delete(m, "name") }, "required", "name 不可为空"},
-		{"required credit_code", func(m map[string]any) { delete(m, "credit_code") }, "required", "credit_code"},
-		{"type", func(m map[string]any) { m["phone"] = 13800000000 }, "type", "phone"},
-		{"enum", func(m map[string]any) { m["cust_type"] = "其他" }, "enum", "cust_type"},
-		{"pattern", func(m map[string]any) { m["phone"] = "2380000000" }, "pattern", "phone"},
+		{"label 为空", func(m map[string]any) { m["label"] = "   " }, "constraint", "label 不可为空"},
+		{"label 缺失", func(m map[string]any) { delete(m, "label") }, "constraint", "label 不可为空"},
+		{"required name", func(m map[string]any) { delete(m, "name") }, "required", "name 必填"},
+		{"type", func(m map[string]any) { m["row"] = 1 }, "type", "row"},
+		{"enum", func(m map[string]any) { m["grid"] = "其他" }, "enum", "grid"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			data := map[string]any{}
-			for k, v := range valid {
-				data[k] = v
-			}
+			data := validCategoryData()
 			tc.mutate(data)
 			v := ont.ValidateData(data)
 			if v == nil {
@@ -195,48 +326,110 @@ func TestValidateData(t *testing.T) {
 			}
 		})
 	}
+}
 
-	// 两条白名单约束单独验证：把 credit_code / name 设为可选，让约束分支真正走到。
-	constraintOnt := `entity: 客户
-identity:
-  by: tax_id
-  on_conflict: quarantine
-attributes:
-  tax_id: {type: string, required: true, unique: true}
-  credit_code: {type: string}
-  name: {type: string}
-  cust_type: {type: enum, values: [企业, 个人]}
-constraints:
-  - "cust_type=企业 时 credit_code 必填"
-  - "name 不可为空"
-`
-	ont2, err := Parse([]byte(constraintOnt))
+// 可选属性的「不可为空」约束在属性校验之外真正生效。
+func TestNotEmptyConstraintOnOptionalAttribute(t *testing.T) {
+	raw := strings.Replace(sampleOntology,
+		"label: {type: string, required: true}",
+		"label: {type: string}", 1)
+	ont, err := Parse([]byte(raw))
 	if err != nil {
-		t.Fatalf("Parse constraint ontology: %v", err)
+		t.Fatalf("Parse: %v", err)
 	}
-	v := ont2.ValidateData(map[string]any{
-		"tax_id": "T-1", "name": "某公司", "cust_type": "企业", "credit_code": "",
-	})
-	if v == nil || v.Rule != "constraint" || v.Reason != ConstraintEnterpriseCreditCode {
-		t.Fatalf("企业缺 credit_code 应报白名单约束：%+v", v)
+	data := validCategoryData()
+	delete(data, "label")
+	if v := ont.ValidateData(data); v == nil || v.Rule != "constraint" || v.Reason != "label 不可为空" {
+		t.Fatalf("可选属性为空应报约束：%+v", v)
 	}
-	v = ont2.ValidateData(map[string]any{
-		"tax_id": "T-1", "name": "   ", "cust_type": "个人", "credit_code": "C-1",
-	})
-	if v == nil || v.Rule != "constraint" || v.Reason != ConstraintNameNotEmpty {
-		t.Fatalf("name 为空应报白名单约束：%+v", v)
+}
+
+func TestValidatePattern(t *testing.T) {
+	raw := `slug: category
+entity: 范畴
+identity:
+  by: name
+  on_conflict: quarantine
+id_prefix: MDM-F-
+attributes:
+  name: {type: string, required: true, unique: true}
+  code: {type: string, pattern: "^[A-Z]{2}[0-9]{2}$"}
+`
+	ont, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if v := ont.ValidateData(map[string]any{"name": "accounting", "code": "AB12"}); v != nil {
+		t.Fatalf("匹配正则应合法：%+v", v)
+	}
+	v := ont.ValidateData(map[string]any{"name": "accounting", "code": "12345"})
+	if v == nil || v.Rule != "pattern" || !strings.Contains(v.Reason, "code") {
+		t.Fatalf("不匹配正则应报 pattern：%+v", v)
+	}
+}
+
+// list 属性：记录里必须是字符串数组、元素非空；「不可为空」＝数组非空。
+func TestValidateListType(t *testing.T) {
+	raw := `slug: golden
+entity: 黄金记录
+identity:
+  by: mdm_id
+  on_conflict: quarantine
+id_prefix: MDM-G-
+attributes:
+  mdm_id: {type: string, required: true, unique: true}
+  sources: {type: list}
+constraints:
+  - "sources 不可为空"
+`
+	ont, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if v := ont.ValidateData(map[string]any{
+		"mdm_id":  "MDM-G-000001",
+		"sources": []any{"crm:C100", "erp:E200"},
+	}); v != nil {
+		t.Fatalf("合法 list 不该报错：%+v", v)
+	}
+	cases := []struct {
+		name     string
+		sources  any
+		wantRule string
+		wantSub  string
+	}{
+		{"空数组违约束", []any{}, "constraint", "sources 不可为空"},
+		{"缺字段违约束", nil, "constraint", "sources 不可为空"},
+		{"不是数组", "crm:C100", "type", "list"},
+		{"元素非字符串", []any{"ok", 123}, "type", "list"},
+		{"元素为空字符串", []any{"ok", "  "}, "type", "非空"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data := map[string]any{"mdm_id": "MDM-G-000001"}
+			if tc.sources != nil {
+				data["sources"] = tc.sources
+			}
+			v := ont.ValidateData(data)
+			if v == nil {
+				t.Fatal("违规 list 必须校验失败")
+			}
+			if v.Rule != tc.wantRule || !strings.Contains(v.Reason, tc.wantSub) {
+				t.Fatalf("Violation = %+v, want rule=%s sub=%q", v, tc.wantRule, tc.wantSub)
+			}
+		})
 	}
 }
 
 // 只解析固定子集：relations 的内容再怪也不影响校验结果。
 func TestRelationsIgnored(t *testing.T) {
-	raw := strings.Replace(sampleOntology, "relations:\n  - 隶属于: 客户",
-		"relations:\n  - 隶属于: 不存在实体: {} []", 1)
+	raw := strings.Replace(sampleOntology, "constraints:",
+		"relations:\n  - 属于: 不存在实体: {} []\nconstraints:", 1)
 	ont, err := Parse([]byte(raw))
 	if err != nil {
 		t.Fatalf("relations 不该影响解析：%v", err)
 	}
-	if ont.Identity.By != "credit_code" || len(ont.Constraints) != 2 {
+	if ont.Identity.By != "name" || len(ont.Constraints) != 2 || len(ont.ConstraintRules) != 2 {
 		t.Fatalf("解析结果被 relations 影响：%+v", ont)
 	}
 }

@@ -1,0 +1,14 @@
+# examples/ontology/golden.yaml —— 元云的核心本体之一：黄金记录
+# 描述权威事实自身的属性：稳定符号锚点、所属实体、来源清单、更新时间。
+slug: golden
+entity: 黄金记录
+identity: {by: mdm_id, on_conflict: quarantine}
+id_prefix: MDM-G-
+attributes:
+  mdm_id:     {type: string, required: true, unique: true, pattern: "^MDM-[A-Z]{1,2}-\\d{6}$"}
+  entity:     {type: string}
+  sources:    {type: list}
+  updated_at: {type: string, required: true, pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"}
+constraints:
+  - "entity 不可为空"
+  - "sources 不可为空"

@@ -17,10 +17,10 @@ func clearEnv(t *testing.T) {
 		"QTCLOUD_META_STORE_PATH",
 		"QTCLOUD_META_STORE_KEY",
 		"QTCLOUD_META_CATEGORIES_KEY",
-		"QTCLOUD_META_ONTOLOGY_KEY",
+		"QTCLOUD_META_ONTOLOGY_PREFIX",
 		"QTCLOUD_META_GOLDEN_PREFIX",
 		"QTCLOUD_META_MAPPING_PREFIX",
-		"QTCLOUD_META_COUNTER_KEY",
+		"QTCLOUD_META_COUNTER_PREFIX",
 		"QTCLOUD_META_INBOX_PREFIX",
 		"QTCLOUD_META_QUARANTINE_PREFIX",
 		"QTCLOUD_META_LOG_LEVEL",
@@ -62,8 +62,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.CategoriesKey != "categories.json" {
 		t.Fatalf("范畴对象键默认值 = %q, want categories.json", cfg.CategoriesKey)
 	}
-	if cfg.OntologyKey != "ontology/customer.yaml" || cfg.GoldenPrefix != "golden/customer/" ||
-		cfg.MappingPrefix != "mapping/" || cfg.CounterKey != "counter/customer_seq.txt" ||
+	if cfg.OntologyPrefix != "ontology/" || cfg.GoldenPrefix != "golden/" ||
+		cfg.MappingPrefix != "mapping/" || cfg.CounterPrefix != "counter/" ||
 		cfg.InboxPrefix != "inbox/" || cfg.QuarantinePrefix != "quarantine/" {
 		t.Fatalf("主数据对象布局默认值不对：%+v", cfg)
 	}
@@ -72,27 +72,27 @@ func TestLoadDefaults(t *testing.T) {
 // 本体对象键与主数据前缀统一走三段式，环境变量前缀仍是 QTCLOUD_META_。
 func TestMDMLayoutConfigThreeStage(t *testing.T) {
 	clearEnv(t)
-	t.Setenv("CONFIG_PATH", writeConfig(t, `{"ontology_key":"onto/c.yaml","golden_prefix":"g/c/"}`))
+	t.Setenv("CONFIG_PATH", writeConfig(t, `{"ontology_prefix":"onto/","golden_prefix":"g/"}`))
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.OntologyKey != "onto/c.yaml" || cfg.GoldenPrefix != "g/c/" {
-		t.Fatalf("JSON 段没生效：ontology=%q golden=%q", cfg.OntologyKey, cfg.GoldenPrefix)
+	if cfg.OntologyPrefix != "onto/" || cfg.GoldenPrefix != "g/" {
+		t.Fatalf("JSON 段没生效：ontology=%q golden=%q", cfg.OntologyPrefix, cfg.GoldenPrefix)
 	}
-	t.Setenv("QTCLOUD_META_ONTOLOGY_KEY", "env/onto.yaml")
+	t.Setenv("QTCLOUD_META_ONTOLOGY_PREFIX", "env-onto/")
 	t.Setenv("QTCLOUD_META_INBOX_PREFIX", "env-inbox/")
 	cfg, err = Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.OntologyKey != "env/onto.yaml" || cfg.InboxPrefix != "env-inbox/" {
-		t.Fatalf("环境变量没盖过 JSON：ontology=%q inbox=%q", cfg.OntologyKey, cfg.InboxPrefix)
+	if cfg.OntologyPrefix != "env-onto/" || cfg.InboxPrefix != "env-inbox/" {
+		t.Fatalf("环境变量没盖过 JSON：ontology=%q inbox=%q", cfg.OntologyPrefix, cfg.InboxPrefix)
 	}
 	clearEnv(t)
-	t.Setenv("CONFIG_PATH", writeConfig(t, `{"ontology_key":""}`))
+	t.Setenv("CONFIG_PATH", writeConfig(t, `{"ontology_prefix":""}`))
 	if _, err := Load(); err == nil {
-		t.Fatal("本体对象键为空要启动失败")
+		t.Fatal("本体前缀为空要启动失败")
 	}
 }
 

@@ -1,10 +1,11 @@
 // qtcloud-meta provider：量潮元云的数据面服务。
 //
-// 定位：默认启动 HTTP 服务，只提供只读端点（/healthz、/version、/me、
-// /categories、/categories/{name}）；子命令 process 串行消费 inbox 落地
-// 主数据 + 配套本体 MVP，子命令 rebuild-index 离线从 golden/customer/ 重建
-// 倒排索引。服务端不提供写入或同步查询 HTTP API，数据面是对象存储文件级
-// 接口，处理与重建都是命令行/离线入口。
+// 定位：默认启动 HTTP 服务，提供只读端点（/healthz、/version、/me、
+// /categories*、/ontology、/ontology/{slug}、/golden/{slug}*、/mapping/*、
+// /quarantine*）与两条写面（POST /golden/{slug}、PUT /ontology/{slug}）；
+// 子命令 process <slug> 串行消费 inbox 落地
+// 主数据 + 配套本体 MVP，子命令 rebuild-index <slug> 离线重建倒排索引。
+// 数据面是对象存储文件级接口，REST 是它们之上的读写口。
 // 持久化只经 internal/store：file 给本地开发，oss 给生产（桶
 // qtcloud-meta-provider，私有）。范畴对象启动时加载一次并缓存，
 // 读失败拒绝启动，请求时不再回源对象存储。
@@ -37,19 +38,27 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "process":
-			if err := runProcess(); err != nil {
-				slog.Error("process 失败", "err", err)
+			if len(os.Args) < 3 {
+				fmt.Fprintln(os.Stderr, "process 需要实体 slug（例如 process category）")
+				os.Exit(2)
+			}
+			if err := runProcess(os.Args[2]); err != nil {
+				slog.Error("process 失败", "slug", os.Args[2], "err", err)
 				os.Exit(1)
 			}
 			return
 		case "rebuild-index":
-			if err := runRebuildIndex(); err != nil {
-				slog.Error("rebuild-index 失败", "err", err)
+			if len(os.Args) < 3 {
+				fmt.Fprintln(os.Stderr, "rebuild-index 需要实体 slug（例如 rebuild-index category）")
+				os.Exit(2)
+			}
+			if err := runRebuildIndex(os.Args[2]); err != nil {
+				slog.Error("rebuild-index 失败", "slug", os.Args[2], "err", err)
 				os.Exit(1)
 			}
 			return
 		default:
-			fmt.Fprintf(os.Stderr, "未知子命令：%s（可用：process / rebuild-index；不带子命令启动 HTTP 服务）\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "未知子命令：%s（可用：process <slug> / rebuild-index <slug>；不带子命令启动 HTTP 服务）\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -74,7 +83,7 @@ func newMainStore(cfg *config.Config) (store.Store, error) {
 }
 
 // runProcess 一次串行消费 inbox/*.json；本体或索引无效时停止消费、不动 inbox。
-func runProcess() error {
+func runProcess(slug string) error {
 	cfg, err := loadConfigAndLogger()
 	if err != nil {
 		return err
@@ -84,12 +93,13 @@ func runProcess() error {
 		return err
 	}
 	p := mdm.NewProcessor(st, mdm.LayoutFromConfig(cfg))
-	res, err := p.Process()
+	res, err := p.Process(slug)
 	if err != nil {
 		return err
 	}
 	slog.Info("process 完成",
 		"version", version.Version,
+		"slug", slug,
 		"store", cfg.StoreDriver,
 		"processed", res.Processed,
 		"created", res.Created,
@@ -99,8 +109,8 @@ func runProcess() error {
 	return nil
 }
 
-// runRebuildIndex 离线扫描 golden/customer/*.json 重建 index.json。
-func runRebuildIndex() error {
+// runRebuildIndex 离线扫描某 slug 的 golden/{slug}/*.json 重建 index.json。
+func runRebuildIndex(slug string) error {
 	cfg, err := loadConfigAndLogger()
 	if err != nil {
 		return err
@@ -109,12 +119,14 @@ func runRebuildIndex() error {
 	if err != nil {
 		return err
 	}
-	p := mdm.NewProcessor(st, mdm.LayoutFromConfig(cfg))
-	n, err := p.RebuildIndex()
+	layout := mdm.LayoutFromConfig(cfg)
+	p := mdm.NewProcessor(st, layout)
+	n, err := p.RebuildIndex(slug)
 	if err != nil {
 		return err
 	}
-	slog.Info("rebuild-index 完成", "version", version.Version, "golden_records", n, "index_key", cfg.GoldenPrefix+"index.json")
+	slog.Info("rebuild-index 完成", "version", version.Version, "slug", slug,
+		"golden_records", n, "index_key", layout.IndexKey(slug))
 	return nil
 }
 
@@ -180,7 +192,7 @@ func runServer() {
 	}
 }
 
-// newIdentityClient 身份云客户端：toolkit 默认客户端超时 5 秒，容器冷启动时
+// newIdentityClient 身份云调用端：toolkit 默认端超时 5 秒，容器冷启动时
 // 首次 TLS 握手到身份云就可能吃掉它（冷启动后第一个 /me 给 502）。
 // 放到 15 秒留余量；暖机后的请求仍在毫秒级。
 func newIdentityClient(cfg *config.Config) *identity.Client {

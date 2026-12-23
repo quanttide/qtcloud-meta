@@ -1,12 +1,17 @@
-// Package ontology 解析客户本体文件（固定子集）并按本体校验数据。
+// Package ontology 解析本体文件（固定子集）并按本体校验数据。
 //
 // 只解析 docs/dev-guide/provider.md 第 4 节规定的子集：
-//   - entity 必须为「客户」；
+//   - slug 必填，仅允许 [a-z][a-z0-9-]*（对象键与路径段）；
+//   - entity 非空即可（不限定取值）；
+//   - id_prefix 必填，匹配 ^MDM-[A-Z]{1,2}-$；
 //   - identity.by 必须指向 attributes 中 required:true 且 unique:true 的字段；
 //   - identity.on_conflict 仅支持 quarantine；
-//   - attributes 的 type 仅支持 string / enum，支持的属性键：
-//     type、required、unique、pattern、values；
-//   - constraints 仅支持两条白名单；
+//   - attributes 的 type 支持 string / enum / list，支持的属性键：
+//     type、required、unique、pattern、values；list 只写 type，不带 values；
+//   - constraints 支持两类通用语法：
+//     「<属性> 不可为空」与「<enum属性>=<取值> 时 <属性> 必填」；
+//     本体校验时解析并核对属性/枚举取值，记录校验时执行规则；list 值的
+//     「不可为空」指字符串数组非空；
 //   - relations 保留但不解析、不参与计算。
 //
 // 本体每次处理与每次 HTTP 读写请求都从对象存储重新读取，不在进程内缓存。
@@ -20,10 +25,35 @@ import (
 	"strings"
 )
 
-// 两条白名单约束的规范原文。
+// ConstraintKind 是约束规则的类型。
+type ConstraintKind string
+
 const (
-	ConstraintEnterpriseCreditCode = "cust_type=企业 时 credit_code 必填"
-	ConstraintNameNotEmpty         = "name 不可为空"
+	// ConstraintNotEmpty 表示「<属性> 不可为空」。
+	ConstraintNotEmpty ConstraintKind = "not_empty"
+	// ConstraintConditionalRequired 表示「<enum属性>=<取值> 时 <属性> 必填」。
+	ConstraintConditionalRequired ConstraintKind = "conditional_required"
+)
+
+// ConstraintRule 是解析后的约束规则。
+type ConstraintRule struct {
+	Raw       string
+	Kind      ConstraintKind
+	Attr      string // 目标属性
+	WhenAttr  string // 条件属性（仅 conditional_required）
+	WhenValue string // 条件取值（仅 conditional_required）
+}
+
+var (
+	slugPattern             = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	idPrefixPattern         = regexp.MustCompile(`^MDM-[A-Z]{1,2}-$`)
+	reConstraintNotEmpty    = regexp.MustCompile(`^(\S+)\s+不可为空$`)
+	reConstraintConditional = regexp.MustCompile(`^(\S+?)\s*=\s*(\S+)\s+时\s+(\S+)\s+必填$`)
+)
+
+const (
+	constraintSyntaxHint           = "仅支持「<属性> 不可为空」或「<enum属性>=<取值> 时 <属性> 必填」"
+	constraintInvalidSyntaxMessage = "本体无效：constraint %q 语法不合法（%s）"
 )
 
 // IdentityRule 是本体里的识别规则。
@@ -46,11 +76,15 @@ type Attribute struct {
 
 // Ontology 是解析并校验通过的本体。
 type Ontology struct {
+	Slug           string
 	Entity         string
 	Identity       IdentityRule
+	IDPrefix       string
 	Attributes     map[string]Attribute
 	AttributeOrder []string // 保持 YAML 中的声明顺序，校验顺序稳定
 	Constraints    []string
+	// ConstraintRules 是 Constraints 解析出的规则，记录校验时逐条执行。
+	ConstraintRules []ConstraintRule
 }
 
 // Violation 是一次数据校验失败的规则与原因，直接映射到 quarantine 的 error.json。
@@ -77,6 +111,8 @@ func Parse(raw []byte) (*Ontology, error) {
 		Attributes: map[string]Attribute{},
 	}
 	seenEntity := false
+	seenSlug := false
+	seenIDPrefix := false
 	seenIdentity := false
 	seenAttributes := false
 
@@ -92,9 +128,15 @@ func Parse(raw []byte) (*Ontology, error) {
 		}
 		i++
 		switch key {
+		case "slug":
+			ont.Slug = parseScalar(val)
+			seenSlug = true
 		case "entity":
 			ont.Entity = parseScalar(val)
 			seenEntity = true
+		case "id_prefix":
+			ont.IDPrefix = parseScalar(val)
+			seenIDPrefix = true
 		case "identity":
 			seenIdentity = true
 			i, err = parseIdentity(lines, i, val, ont)
@@ -125,11 +167,20 @@ func Parse(raw []byte) (*Ontology, error) {
 		}
 	}
 
+	if !seenSlug || strings.TrimSpace(ont.Slug) == "" {
+		return nil, errors.New("本体无效：缺少 slug")
+	}
+	if !slugPattern.MatchString(ont.Slug) {
+		return nil, fmt.Errorf("本体无效：slug %q 不合法（仅允许 [a-z][a-z0-9-]*）", ont.Slug)
+	}
 	if !seenEntity || strings.TrimSpace(ont.Entity) == "" {
 		return nil, errors.New("本体无效：缺少 entity")
 	}
-	if ont.Entity != "客户" {
-		return nil, fmt.Errorf("本体无效：entity 必须为「客户」，实际为 %q", ont.Entity)
+	if !seenIDPrefix || strings.TrimSpace(ont.IDPrefix) == "" {
+		return nil, errors.New("本体无效：缺少 id_prefix")
+	}
+	if !idPrefixPattern.MatchString(ont.IDPrefix) {
+		return nil, fmt.Errorf("本体无效：id_prefix %q 不合法（应匹配 ^MDM-[A-Z]{1,2}-$）", ont.IDPrefix)
 	}
 	if !seenIdentity {
 		return nil, errors.New("本体无效：缺少 identity")
@@ -152,21 +203,79 @@ func Parse(raw []byte) (*Ontology, error) {
 	}
 	for _, name := range ont.AttributeOrder {
 		attr := ont.Attributes[name]
-		if attr.Type != "string" && attr.Type != "enum" {
-			return nil, fmt.Errorf("本体无效：属性 %s 的类型 %q 不支持（仅支持 string / enum）", name, attr.Type)
+		if attr.Type != "string" && attr.Type != "enum" && attr.Type != "list" {
+			return nil, fmt.Errorf("本体无效：属性 %s 的类型 %q 不支持（仅支持 string / enum / list）", name, attr.Type)
 		}
 		if attr.Type == "enum" && len(attr.Values) == 0 {
 			return nil, fmt.Errorf("本体无效：enum 属性 %s 缺少 values", name)
 		}
-	}
-	for _, c := range ont.Constraints {
-		switch c {
-		case ConstraintEnterpriseCreditCode, ConstraintNameNotEmpty:
-		default:
-			return nil, fmt.Errorf("本体无效：constraints 含非白名单条目 %q", c)
+		if attr.Type == "list" && len(attr.Values) > 0 {
+			return nil, fmt.Errorf("本体无效：list 属性 %s 不带 values", name)
 		}
 	}
+	rules := make([]ConstraintRule, 0, len(ont.Constraints))
+	for _, c := range ont.Constraints {
+		rule, err := parseConstraintRule(c, ont)
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, rule)
+	}
+	ont.ConstraintRules = rules
 	return ont, nil
+}
+
+// parseConstraintRule 解析一条约束并在本体校验阶段核对属性与取值。
+func parseConstraintRule(raw string, ont *Ontology) (ConstraintRule, error) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return ConstraintRule{}, fmt.Errorf("本体无效：constraint 不能为空")
+	}
+
+	if m := reConstraintNotEmpty.FindStringSubmatch(text); m != nil {
+		attr := m[1]
+		if _, ok := ont.Attributes[attr]; !ok {
+			return ConstraintRule{}, fmt.Errorf("本体无效：constraint %q 指向不存在的属性 %s", text, attr)
+		}
+		return ConstraintRule{
+			Raw:  raw,
+			Kind: ConstraintNotEmpty,
+			Attr: attr,
+		}, nil
+	}
+
+	if m := reConstraintConditional.FindStringSubmatch(text); m != nil {
+		whenAttr, whenValue, attr := m[1], m[2], m[3]
+		enumAttr, ok := ont.Attributes[whenAttr]
+		if !ok {
+			return ConstraintRule{}, fmt.Errorf("本体无效：constraint %q 的条件属性 %s 不存在", text, whenAttr)
+		}
+		if enumAttr.Type != "enum" {
+			return ConstraintRule{}, fmt.Errorf("本体无效：constraint %q 的条件属性 %s 不是 enum", text, whenAttr)
+		}
+		valueOK := false
+		for _, v := range enumAttr.Values {
+			if v == whenValue {
+				valueOK = true
+				break
+			}
+		}
+		if !valueOK {
+			return ConstraintRule{}, fmt.Errorf("本体无效：constraint %q 的取值 %s 不在属性 %s 的枚举范围", text, whenValue, whenAttr)
+		}
+		if _, ok := ont.Attributes[attr]; !ok {
+			return ConstraintRule{}, fmt.Errorf("本体无效：constraint %q 指向不存在的属性 %s", text, attr)
+		}
+		return ConstraintRule{
+			Raw:       raw,
+			Kind:      ConstraintConditionalRequired,
+			Attr:      attr,
+			WhenAttr:  whenAttr,
+			WhenValue: whenValue,
+		}, nil
+	}
+
+	return ConstraintRule{}, fmt.Errorf(constraintInvalidSyntaxMessage, text, constraintSyntaxHint)
 }
 
 // splitYAMLLines 去掉空行与整行注释，记录缩进。
@@ -473,12 +582,30 @@ func splitTopLevel(s string, sep byte) []string {
 
 // ValidateData 按本体校验一条 inbox data；返回 nil 表示通过。
 func (o *Ontology) ValidateData(data map[string]any) *Violation {
+	if violation := o.validateConstraints(data); violation != nil {
+		return violation
+	}
 	for _, name := range o.AttributeOrder {
 		attr := o.Attributes[name]
 		raw, exists := data[name]
 		if !exists || raw == nil {
 			if attr.Required {
 				return requiredViolation(name)
+			}
+			continue
+		}
+		if attr.Type == "list" {
+			list, ok := toList(raw)
+			if !ok {
+				return &Violation{Rule: "type", Reason: fmt.Sprintf("%s 类型应为 list（字符串数组）", name)}
+			}
+			if len(list) == 0 && attr.Required {
+				return requiredViolation(name)
+			}
+			for _, elem := range list {
+				if strings.TrimSpace(elem) == "" {
+					return &Violation{Rule: "type", Reason: fmt.Sprintf("%s 的元素必须为非空字符串", name)}
+				}
 			}
 			continue
 		}
@@ -509,31 +636,71 @@ func (o *Ontology) ValidateData(data map[string]any) *Violation {
 		}
 	}
 
-	for _, c := range o.Constraints {
-		switch c {
-		case ConstraintEnterpriseCreditCode:
-			if v, _ := data["cust_type"].(string); v == "企业" {
-				if strings.TrimSpace(stringField(data, "credit_code")) == "" {
-					return &Violation{Rule: "constraint", Reason: ConstraintEnterpriseCreditCode}
-				}
-			}
-		case ConstraintNameNotEmpty:
-			if strings.TrimSpace(stringField(data, "name")) == "" {
-				return &Violation{Rule: "constraint", Reason: ConstraintNameNotEmpty}
-			}
-		}
-	}
-
 	if strings.TrimSpace(stringField(data, o.Identity.By)) == "" {
 		return &Violation{Rule: "identity", Reason: fmt.Sprintf("识别字段缺失：%s", o.Identity.By)}
 	}
 	return nil
 }
 
-func requiredViolation(name string) *Violation {
-	if name == "name" {
-		return &Violation{Rule: "required", Reason: ConstraintNameNotEmpty}
+// validateConstraints 执行本体解析出的约束规则。
+func (o *Ontology) validateConstraints(data map[string]any) *Violation {
+	for _, rule := range o.ConstraintRules {
+		switch rule.Kind {
+		case ConstraintNotEmpty:
+			if constraintFieldEmpty(data, rule.Attr) {
+				return &Violation{Rule: "constraint", Reason: rule.Raw}
+			}
+		case ConstraintConditionalRequired:
+			if v, _ := data[rule.WhenAttr].(string); v == rule.WhenValue {
+				if constraintFieldEmpty(data, rule.Attr) {
+					return &Violation{Rule: "constraint", Reason: rule.Raw}
+				}
+			}
+		}
 	}
+	return nil
+}
+
+// constraintFieldEmpty 报告字段是否缺失或为空；list 值为空指数组为空。
+// 非字符串/非数组值留给属性类型校验。
+func constraintFieldEmpty(data map[string]any, name string) bool {
+	raw, exists := data[name]
+	if !exists || raw == nil {
+		return true
+	}
+	switch v := raw.(type) {
+	case string:
+		return strings.TrimSpace(v) == ""
+	case []any:
+		return len(v) == 0
+	case []string:
+		return len(v) == 0
+	default:
+		return false
+	}
+}
+
+// toList 把记录里的 list 值转成字符串列表；元素非字符串整项不合法。
+func toList(raw any) ([]string, bool) {
+	switch v := raw.(type) {
+	case []string:
+		return v, true
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			s, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, s)
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+func requiredViolation(name string) *Violation {
 	return &Violation{Rule: "required", Reason: fmt.Sprintf("%s 必填", name)}
 }
 
@@ -551,11 +718,24 @@ func (o *Ontology) IdentityValue(data map[string]any) (string, bool) {
 	return s, true
 }
 
-// KnownData 只保留本体声明属性中的非空字符串值，用于写黄金记录与合并。
-func (o *Ontology) KnownData(data map[string]any) map[string]string {
-	out := map[string]string{}
+// KnownData 只保留本体声明属性的非空值（字符串或字符串数组），用于写黄金记录与合并。
+func (o *Ontology) KnownData(data map[string]any) map[string]any {
+	out := map[string]any{}
 	for _, name := range o.AttributeOrder {
-		s, ok := data[name].(string)
+		attr := o.Attributes[name]
+		raw, exists := data[name]
+		if !exists || raw == nil {
+			continue
+		}
+		if attr.Type == "list" {
+			list, ok := toList(raw)
+			if !ok || len(list) == 0 {
+				continue
+			}
+			out[name] = list
+			continue
+		}
+		s, ok := raw.(string)
 		if !ok || strings.TrimSpace(s) == "" {
 			continue
 		}

@@ -9,11 +9,12 @@ import (
 )
 
 // Router 路由表（Go 1.22+ 方法 + 路径模式）。路径不带 /api/v1 一类前缀，
-// 资源直挂根路径。资源名只用 ontology / golden / mapping / quarantine /
-// index；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：
-//   - 读面公开：/healthz、/version、/categories*、/ontology、/golden*、
-//     /golden/index、/mapping/{source_sys}/{source_id}、/quarantine*；
-//   - 写面 POST /golden 与 PUT /ontology，按身份云回查判人（Bearer）。
+// 资源直挂根路径并按实体 slug 分片。资源名只用 ontology / golden / mapping /
+// quarantine / index；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：
+//   - 读面公开：/healthz、/version、/categories*、/ontology（列举）、
+//     /ontology/{slug}、/golden/{slug}（列举）、/golden/{slug}/index、
+//     /golden/{slug}/{mdm_id}、/mapping/{source_sys}/{source_id}、/quarantine*；
+//   - 写面 POST /golden/{slug} 与 PUT /ontology/{slug}，按身份云回查判人（Bearer）。
 func Router(auth *identity.Client, cats *Categories, data *DataHandler) http.Handler {
 	mux := http.NewServeMux()
 
@@ -26,15 +27,16 @@ func Router(auth *identity.Client, cats *Categories, data *DataHandler) http.Han
 	mux.HandleFunc("GET /categories/{name}", catsHandler.ServeGET)
 
 	if data != nil {
-		mux.HandleFunc("GET /golden", data.ServeGoldenList)
-		mux.HandleFunc("GET /golden/index", data.ServeIndex)
-		mux.HandleFunc("GET /golden/{mdm_id}", data.ServeGolden)
+		mux.HandleFunc("GET /ontology", data.ServeOntologyList)
+		mux.HandleFunc("GET /ontology/{slug}", data.ServeOntology)
+		mux.HandleFunc("PUT /ontology/{slug}", data.PutOntologyHandler(auth))
+		mux.HandleFunc("GET /golden/{slug}", data.ServeGoldenList)
+		mux.HandleFunc("GET /golden/{slug}/index", data.ServeIndex)
+		mux.HandleFunc("GET /golden/{slug}/{mdm_id}", data.ServeGolden)
 		mux.HandleFunc("GET /mapping/{source_sys}/{source_id}", data.ServeMapping)
-		mux.HandleFunc("GET /ontology", data.ServeOntology)
-		mux.HandleFunc("PUT /ontology", data.PutOntologyHandler(auth))
 		mux.HandleFunc("GET /quarantine", data.ServeQuarantineList)
 		mux.HandleFunc("GET /quarantine/{name}", data.ServeQuarantineObject)
-		mux.HandleFunc("POST /golden", data.SubmitHandler(auth))
+		mux.HandleFunc("POST /golden/{slug}", data.SubmitHandler(auth))
 	}
 
 	return mux

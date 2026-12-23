@@ -10,6 +10,25 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-beta.6] - 2026-12-24
+
+### Added
+
+- 多本体与按实体 slug 分片（元云自举：范畴、本体、黄金记录三份本体）：
+  - 本体文件新增顶层字段 `slug`（对象键与路径段，仅允许 `[a-z][a-z0-9-]*`）与 `id_prefix`（锚点前缀，必须匹配 `^MDM-[A-Z]{1,2}-$`），二者纳入本体子集校验；`entity` 只要求非空，不再硬编码实体名。
+  - 属性类型白名单新增 `list`（记录里必须是字符串数组、元素非空；YAML 只写 `type: list`，不带 `values`）；约束 `X 不可为空` 对 list 值指数组非空。
+  - 路由按 slug 分片：`GET /ontology`（列举本体，每项给 `slug`、`entity`、`object`）、`GET /ontology/{slug}`（该份原文）、`PUT /ontology/{slug}`（Bearer，写单份并校验请求体 slug 与路径一致）；`GET /golden/{slug}`（列举，排除 `index.json`，支持 `?limit=`）、`GET /golden/{slug}/index`、`GET /golden/{slug}/{mdm_id}`；`POST /golden/{slug}`（Bearer，按该实体本体提交）。`/mapping/*`、`/quarantine*`、`/healthz`、`/version`、`/me`、`/categories*` 不变。
+  - 对象键按 slug 派生：`ontology/{slug}.yaml`、`golden/{slug}/{index.json,{mdm_id}.json}`、`counter/{slug}_seq.txt`；`mdm_id` 用该份本体的 `id_prefix` + 6 位序号，格式 `^MDM-[A-Z]{1,2}-\d{6}$`；`GET/POST` 不存在本体回 404 `not_found`；本体每次请求按 slug 重读、不缓存进程内。
+  - 子命令 `process <slug>` / `rebuild-index <slug>` 按 slug 消费/重建。
+- `src/provider/testdata/ontology/` 放入三份本体夹具（`category.yaml`、`ontology.yaml`、`golden.yaml`），内容与 `src/cli/examples/ontology/` 逐字一致。
+
+### Changed
+
+- 本体解析与约束通用化：`internal/ontology` 不再硬编码实体名与客户常量，约束改为解析两类通用规则（`<属性> 不可为空`、`<enum属性>=<取值> 时 <属性> 必填`），在本体校验时核对属性存在、枚举属性与取值、目标属性存在，在记录校验时逐条执行；约束语法不合法或指向不存在的属性/取值返回 400。
+- 配置三段式对象布局改为前缀制：`ontology_prefix`（默认 `ontology/`）、`golden_prefix`（默认 `golden/`）、`mapping_prefix`（默认 `mapping/`）、`counter_prefix`（默认 `counter/`）、`inbox_prefix`（默认 `inbox/`）、`quarantine_prefix`（默认 `quarantine/`）；环境变量对应 `QTCLOUD_META_ONTOLOGY_PREFIX`、`QTCLOUD_META_GOLDEN_PREFIX`、`QTCLOUD_META_MAPPING_PREFIX`、`QTCLOUD_META_COUNTER_PREFIX`、`QTCLOUD_META_INBOX_PREFIX`、`QTCLOUD_META_QUARANTINE_PREFIX`。
+- 删除示例客户本体与客户示例（`customer.yaml`、`credit_code`、`cust_type` 等全部改换为元云自己的范畴本体及范畴/本体/黄金记录示例；`MDM-C-` 前缀不再作为当前口径），测试夹具、代码注释、README、ROADMAP、`docs/dev-guide/provider.md`、`docs/api-references/provider.md` 同步；新增校验规则与列表类型测试、按 slug 路由与 404 测试、多本体列举测试。
+- `internal/version` = `0.1.0-beta.6`。
+
 ## [provider/v0.1.0-beta.5] - 2026-12-24
 
 ### Added

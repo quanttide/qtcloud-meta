@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,20 +18,30 @@ import (
 	"github.com/quanttide/qtcloud-meta-provider/internal/store"
 )
 
-// maxSubmitBody 是 POST /golden 请求体上限（1 MiB）。
+// maxSubmitBody 是 POST /golden/{slug} 请求体上限（1 MiB）。
 const maxSubmitBody = 1 << 20
 
-// maxOntologyBody 是 PUT /ontology 请求体上限（1 MiB）。
+// maxOntologyBody 是 PUT /ontology/{slug} 请求体上限（1 MiB）。
 const maxOntologyBody = 1 << 20
 
-var mdmIDPattern = regexp.MustCompile(`^MDM-C-[0-9]{6}$`)
+var mdmIDPattern = regexp.MustCompile(`^MDM-[A-Z]{1,2}-[0-9]{6}$`)
+
+var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 var quarantineNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$`)
 
+// OntologyItem 是 GET /ontology 列表的一行：slug、entity 与本体对象键。
+type OntologyItem struct {
+	Slug   string `json:"slug"`
+	Entity string `json:"entity"`
+	Object string `json:"object"`
+}
+
 // DataHandler 是主数据 REST 读写口：数据面仍是对象存储里的那些对象
 // （ontology / golden / mapping / index / quarantine），REST 是它们之上的
-// 读写口。读面公开、免鉴权；写面（POST /golden、PUT /ontology）按身份云回查判人。
-// 本体不缓存在进程内：读、写后读与处理都直接从对象存储读取，PUT 成功即对后续请求生效。
+// 读写口。按实体 slug 分片；读面公开、免鉴权；写面（POST /golden/{slug}、
+// PUT /ontology/{slug}）按身份云回查判人。本体不缓存在进程内：每次请求按
+// slug 直接从对象存储读取，写成功即对后续请求生效。
 type DataHandler struct {
 	Store  store.Store
 	Layout mdm.Layout
@@ -53,8 +64,87 @@ func writeRawJSON(w http.ResponseWriter, raw []byte, status int) {
 	_, _ = w.Write(raw)
 }
 
-// ServeGoldenList GET /golden：列举黄金记录（排除 index.json），?limit= 截断。
+func validSlug(slug string) bool { return slugPattern.MatchString(strings.TrimSpace(slug)) }
+
+// requireOntology 确认某 slug 的本体对象存在；读失败按 500 报错，不伪装成 404。
+func (h *DataHandler) requireOntology(w http.ResponseWriter, slug string) bool {
+	key := h.Layout.OntologyKey(slug)
+	_, found, err := h.Store.Get(key)
+	if err != nil {
+		WriteError(w, "internal_error", "读取本体失败："+err.Error(), http.StatusInternalServerError)
+		return false
+	}
+	if !found {
+		WriteError(w, "not_found", "本体文件不存在："+slug, http.StatusNotFound)
+		return false
+	}
+	return true
+}
+
+// ServeOntologyList GET /ontology：列举全部本体（slug、entity、对象键）。
+func (h *DataHandler) ServeOntologyList(w http.ResponseWriter, _ *http.Request) {
+	objs, err := h.Store.List(h.Layout.OntologyPrefix)
+	if err != nil {
+		WriteError(w, "internal_error", "列举本体失败："+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	items := make([]OntologyItem, 0)
+	for _, obj := range objs {
+		key := obj.Key
+		if strings.HasSuffix(key, "/") {
+			continue
+		}
+		rel := strings.TrimPrefix(key, h.Layout.OntologyPrefix)
+		if strings.Contains(rel, "/") || !strings.HasSuffix(rel, ".yaml") {
+			continue
+		}
+		raw, found, err := h.Store.Get(key)
+		if err != nil {
+			WriteError(w, "internal_error", "读取本体失败："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if !found {
+			continue
+		}
+		ont, err := ontology.Parse(raw)
+		if err != nil {
+			WriteError(w, "internal_error", "本体对象无效："+key+"："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		items = append(items, OntologyItem{Slug: ont.Slug, Entity: ont.Entity, Object: key})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Slug < items[j].Slug })
+	WriteJSON(w, items, http.StatusOK)
+}
+
+// ServeOntology GET /ontology/{slug}：该份本体文件原文（YAML）。
+func (h *DataHandler) ServeOntology(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if !validSlug(slug) {
+		WriteError(w, "invalid_argument", "slug 不合法（仅允许 [a-z][a-z0-9-]*）："+slug, http.StatusBadRequest)
+		return
+	}
+	raw, found, err := h.Store.Get(h.Layout.OntologyKey(slug))
+	if err != nil {
+		WriteError(w, "internal_error", "读取本体失败："+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		WriteError(w, "not_found", "本体文件不存在："+slug, http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+// ServeGoldenList GET /golden/{slug}：列举该实体的黄金记录（排除 index.json），?limit= 截断。
 func (h *DataHandler) ServeGoldenList(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if !validSlug(slug) {
+		WriteError(w, "invalid_argument", "slug 不合法（仅允许 [a-z][a-z0-9-]*）："+slug, http.StatusBadRequest)
+		return
+	}
 	limit := 0
 	if v := strings.TrimSpace(r.URL.Query().Get("limit")); v != "" {
 		n, err := strconv.Atoi(v)
@@ -64,7 +154,11 @@ func (h *DataHandler) ServeGoldenList(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	objs, err := h.Store.List(h.Layout.GoldenPrefix)
+	if !h.requireOntology(w, slug) {
+		return
+	}
+	prefix := h.Layout.GoldenPrefixFor(slug)
+	objs, err := h.Store.List(prefix)
 	if err != nil {
 		WriteError(w, "internal_error", "列举黄金记录失败："+err.Error(), http.StatusInternalServerError)
 		return
@@ -75,7 +169,7 @@ func (h *DataHandler) ServeGoldenList(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(key, "/") {
 			continue
 		}
-		rel := strings.TrimPrefix(key, h.Layout.GoldenPrefix)
+		rel := strings.TrimPrefix(key, prefix)
 		if rel == "index.json" || strings.Contains(rel, "/") || !strings.HasSuffix(rel, ".json") {
 			continue
 		}
@@ -99,19 +193,35 @@ func (h *DataHandler) ServeGoldenList(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, items, http.StatusOK)
 }
 
-// ServeGolden GET /golden/{mdm_id}：单条黄金记录。
+// ServeGolden GET /golden/{slug}/{mdm_id}：该实体单条黄金记录。
 func (h *DataHandler) ServeGolden(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(r.PathValue("mdm_id"))
-	if !mdmIDPattern.MatchString(id) {
-		WriteError(w, "invalid_argument", "mdm_id 格式不合法（应为 MDM-C-{6位序号}）："+id, http.StatusBadRequest)
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if !validSlug(slug) {
+		WriteError(w, "invalid_argument", "slug 不合法（仅允许 [a-z][a-z0-9-]*）："+slug, http.StatusBadRequest)
 		return
 	}
-	h.serveObject(w, h.Layout.GoldenKey(id), "黄金记录不存在："+id)
+	id := strings.TrimSpace(r.PathValue("mdm_id"))
+	if !mdmIDPattern.MatchString(id) {
+		WriteError(w, "invalid_argument", "mdm_id 格式不合法（应为 MDM-<1-2位大写字母>-{6位序号}）："+id, http.StatusBadRequest)
+		return
+	}
+	if !h.requireOntology(w, slug) {
+		return
+	}
+	h.serveObject(w, h.Layout.GoldenKey(slug, id), "黄金记录不存在："+id)
 }
 
-// ServeIndex GET /golden/index：倒排索引原文。
-func (h *DataHandler) ServeIndex(w http.ResponseWriter, _ *http.Request) {
-	h.serveObject(w, h.Layout.IndexKey(), "倒排索引不存在")
+// ServeIndex GET /golden/{slug}/index：该实体倒排索引原文。
+func (h *DataHandler) ServeIndex(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if !validSlug(slug) {
+		WriteError(w, "invalid_argument", "slug 不合法（仅允许 [a-z][a-z0-9-]*）："+slug, http.StatusBadRequest)
+		return
+	}
+	if !h.requireOntology(w, slug) {
+		return
+	}
+	h.serveObject(w, h.Layout.IndexKey(slug), "倒排索引不存在")
 }
 
 // ServeMapping GET /mapping/{source_sys}/{source_id}：映射查询。
@@ -125,21 +235,26 @@ func (h *DataHandler) ServeMapping(w http.ResponseWriter, r *http.Request) {
 	h.serveObject(w, h.Layout.MappingKey(sys, id), "映射不存在："+sys+"/"+id)
 }
 
-// PutOntologyHandler PUT /ontology：整份替换唯一本体对象。
-// 需要 Authorization: Bearer...判人（失败一律 identity.WriteHTTPError）；
+// PutOntologyHandler PUT /ontology/{slug}：整份替换该 slug 的本体对象。
+// 需要 Authorization: Bearer（失败一律 identity.WriteHTTPError）；
 // 请求体为本体 YAML 原文（不强制 Content-Type，宽容接受 text/yaml、
-// application/yaml 或纯文本）；写入前用 internal/ontology 的同一套解析与校验，
-// 不合规回 400 validation_failed 且不覆盖已有本体；合规覆盖写 cfg.OntologyKey
-// 并回 200 {"object":"<OntologyKey>"}；写失败 500 internal_error。
-// 本体不缓存在进程内，写成功后后续 GET /ontology 与 POST /golden 立即读到新本体。
+// application/yaml 或纯文本）；写入前用 internal/ontology 同一套解析与校验，
+// 且请求体 slug 必须与路径 slug 一致；不合规回 400 validation_failed 且不覆盖
+// 已有本体；合规覆盖写 ontology/{slug}.yaml 并回 200 {"object":"<key>"}。
+// 本体不缓存在进程内，写成功后后续请求立即读到新本体。
 func (h *DataHandler) PutOntologyHandler(auth *identity.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if auth == nil {
-			WriteError(w, "internal_error", "身份客户端未配置", http.StatusInternalServerError)
+			WriteError(w, "internal_error", "身份服务未配置", http.StatusInternalServerError)
 			return
 		}
 		if _, err := auth.UserInfo(r.Context(), r.Header.Get("Authorization")); err != nil {
 			identity.WriteHTTPError(w, err)
+			return
+		}
+		slug := strings.TrimSpace(r.PathValue("slug"))
+		if !validSlug(slug) {
+			WriteError(w, "invalid_argument", "slug 不合法（仅允许 [a-z][a-z0-9-]*）："+slug, http.StatusBadRequest)
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxOntologyBody+1))
@@ -155,32 +270,24 @@ func (h *DataHandler) PutOntologyHandler(auth *identity.Client) http.HandlerFunc
 			WriteError(w, "validation_failed", "本体无效：请求体为空", http.StatusBadRequest)
 			return
 		}
-		if _, err := ontology.Parse(body); err != nil {
+		ont, err := ontology.Parse(body)
+		if err != nil {
 			WriteError(w, "validation_failed", err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := h.Store.Put(h.Layout.OntologyKey, body); err != nil {
+		if ont.Slug != slug {
+			WriteError(w, "validation_failed",
+				fmt.Sprintf("本体无效：本体 slug %q 与路径 slug %q 不一致", ont.Slug, slug),
+				http.StatusBadRequest)
+			return
+		}
+		key := h.Layout.OntologyKey(slug)
+		if err := h.Store.Put(key, body); err != nil {
 			WriteError(w, "internal_error", "写入本体失败："+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		WriteJSON(w, map[string]string{"object": h.Layout.OntologyKey}, http.StatusOK)
+		WriteJSON(w, map[string]string{"object": key}, http.StatusOK)
 	}
-}
-
-// ServeOntology GET /ontology：本体文件原文（YAML）。
-func (h *DataHandler) ServeOntology(w http.ResponseWriter, _ *http.Request) {
-	raw, found, err := h.Store.Get(h.Layout.OntologyKey)
-	if err != nil {
-		WriteError(w, "internal_error", "读取本体失败："+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !found {
-		WriteError(w, "not_found", "本体文件不存在", http.StatusNotFound)
-		return
-	}
-	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
 }
 
 // serveObject 原样读取一个存储对象；读失败 500、不存在 404，不伪装空。
@@ -268,18 +375,23 @@ func (h *DataHandler) ServeQuarantineObject(w http.ResponseWriter, r *http.Reque
 	h.serveObject(w, h.Layout.QuarantinePrefix+name, "隔离对象不存在："+name)
 }
 
-// SubmitHandler POST /golden：同步写入一条待判数据。
-// 需要 Authorization: Bearer，先回查身份云判人（失败一律 identity.WriteHTTPError）；
-// 通过后按本体校验（不过 400 validation_failed），再复用 process 同一套处理逻辑：
-// 新建/合并 201、冲突进隔离 422 quarantined。
+// SubmitHandler POST /golden/{slug}：按该实体本体同步写入一条待判数据。
+// 需要 Authorization: Bearer（失败一律 identity.WriteHTTPError）；通过后
+// 复用 process 同一套处理逻辑：新建/合并 201、校验不过 400 validation_failed、
+// 冲突进隔离 422 quarantined；本体不存在 404 not_found。
 func (h *DataHandler) SubmitHandler(auth *identity.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if auth == nil {
-			WriteError(w, "internal_error", "身份客户端未配置", http.StatusInternalServerError)
+			WriteError(w, "internal_error", "身份服务未配置", http.StatusInternalServerError)
 			return
 		}
 		if _, err := auth.UserInfo(r.Context(), r.Header.Get("Authorization")); err != nil {
 			identity.WriteHTTPError(w, err)
+			return
+		}
+		slug := strings.TrimSpace(r.PathValue("slug"))
+		if !validSlug(slug) {
+			WriteError(w, "invalid_argument", "slug 不合法（仅允许 [a-z][a-z0-9-]*）："+slug, http.StatusBadRequest)
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxSubmitBody+1))
@@ -291,8 +403,12 @@ func (h *DataHandler) SubmitHandler(auth *identity.Client) http.HandlerFunc {
 			WriteError(w, "invalid_argument", "请求体过大（上限 1 MiB）", http.StatusBadRequest)
 			return
 		}
-		res, err := h.Proc.Submit(body)
+		res, err := h.Proc.Submit(slug, body)
 		if err != nil {
+			if errors.Is(err, mdm.ErrOntologyNotFound) {
+				WriteError(w, "not_found", "本体文件不存在："+slug, http.StatusNotFound)
+				return
+			}
 			WriteError(w, "internal_error", "处理失败："+err.Error(), http.StatusInternalServerError)
 			return
 		}

@@ -15,9 +15,9 @@ type fixtureObject struct {
 
 func multiObjectFixture() []fixtureObject {
 	return []fixtureObject{
-		{"ontology/customer.yaml", []byte("entity: 客户\n")},
-		{"golden/customer/index.json", []byte("{}")},
-		{"golden/customer/MDM-C-000001.json", []byte(`{"mdm_id":"MDM-C-000001"}`)},
+		{"ontology/category.yaml", []byte("slug: category\nentity: 范畴\n")},
+		{"golden/category/index.json", []byte("{}")},
+		{"golden/category/MDM-F-000001.json", []byte(`{"mdm_id":"MDM-F-000001"}`)},
 		{"inbox/a.json", []byte(`{"source_sys":"crm"}`)},
 		{"inbox/sub/", []byte{}},
 		{"inbox/sub/b.json", []byte(`{"x":1}`)},
@@ -67,16 +67,16 @@ func checkMultiObjectShape(t *testing.T, st Store) {
 		t.Fatalf("List inbox/sub/ = %+v, want %+v（不报遍历起点自身）", got, wantSub)
 	}
 
-	got, err = st.List("golden/customer/")
+	got, err = st.List("golden/category/")
 	if err != nil {
-		t.Fatalf("List golden/customer/: %v", err)
+		t.Fatalf("List golden/category/: %v", err)
 	}
 	wantGolden := []Object{
-		{Key: "golden/customer/MDM-C-000001.json", Size: int64(len(`{"mdm_id":"MDM-C-000001"}`))},
-		{Key: "golden/customer/index.json", Size: int64(len(`{}`))},
+		{Key: "golden/category/MDM-F-000001.json", Size: int64(len(`{"mdm_id":"MDM-F-000001"}`))},
+		{Key: "golden/category/index.json", Size: int64(len(`{}`))},
 	}
 	if !reflect.DeepEqual(got, wantGolden) {
-		t.Fatalf("List golden/customer/ = %+v, want %+v", got, wantGolden)
+		t.Fatalf("List golden/category/ = %+v, want %+v", got, wantGolden)
 	}
 
 	if err := st.Delete("inbox/a.json"); err != nil {
@@ -105,7 +105,7 @@ func TestFileStoreMultiObject(t *testing.T) {
 		t.Fatalf("New(file): %v", err)
 	}
 	checkMultiObjectShape(t, st)
-	if _, err := os.Stat(filepath.Join(dir, "golden/customer/index.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "golden/category/index.json")); err != nil {
 		t.Fatalf("对象未落到本地目录：%v", err)
 	}
 }

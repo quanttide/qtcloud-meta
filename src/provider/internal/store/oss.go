@@ -43,7 +43,7 @@ func newOSSStore(bucketName, key string) (*ossStore, error) {
 	}
 	client, err := oss.New(cfg.OSSEndpoint, cfg.OSSAccessKeyID, cfg.OSSAccessKeySecret)
 	if err != nil {
-		return nil, fmt.Errorf("初始化 OSS 客户端失败：%w", err)
+		return nil, fmt.Errorf("初始化 OSS 调用端失败：%w", err)
 	}
 	bucket, err := client.Bucket(bucketName)
 	if err != nil {

@@ -1,6 +1,15 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-beta.5` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`），以及 REST 风格主数据读写口（读面公开：`/ontology`、`/golden`、`/golden/{mdm_id}`、`/golden/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden` 同步校验处理、`PUT /ontology` 按本体子集校验后整份替换本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+当前版本 `0.1.0-beta.6` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按实体 slug 分片的多本体主数据 MVP（范畴、本体、黄金记录三份本体；子命令 `process <slug>` / `rebuild-index <slug>`），以及 REST 风格主数据读写口（读面公开：`/ontology`（列举）、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden/{slug}` 同步校验处理、`PUT /ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+
+## 已做（`0.1.0-beta.6`：自举多本体 + 按 slug 分片）
+
+- [x] 本体文件新增顶层 `slug`（`[a-z][a-z0-9-]*`）与 `id_prefix`（`^MDM-[A-Z]{1,2}-$`）并纳入子集校验；`entity` 非空即可、不再硬编码；属性类型加 `list`（字符串数组、元素非空，YAML 不带 `values`）；约束改为两类通用语法（`<属性> 不可为空`、`<enum属性>=<取值> 时 <属性> 必填`），本体校验核对属性与枚举取值、记录校验执行规则，`list` 的「不可为空」＝数组非空。
+- [x] 对象布局按 slug 分片：`ontology/{slug}.yaml`、`golden/{slug}/{index.json,{mdm_id}.json}`、`counter/{slug}_seq.txt`；`mdm_id` 用该份本体 `id_prefix` + 6 位序号（`^MDM-[A-Z]{1,2}-\d{6}$`）；配置改为前缀制（`ontology_prefix`、`golden_prefix`、`mapping_prefix`、`counter_prefix`、`inbox_prefix`、`quarantine_prefix`）。
+- [x] 路由按 slug 分片：`GET /ontology` 列举（`slug`/`entity`/`object`）、`GET/PUT /ontology/{slug}`、`GET /golden/{slug}`（`?limit=`）、`GET /golden/{slug}/index`、`GET /golden/{slug}/{mdm_id}`、`POST /golden/{slug}`；`PUT` 校验请求体 slug 与路径一致；每次请求按 slug 重读本体不缓存；对象缺失 404 `not_found`。
+- [x] 删除示例本体与对应示例数据，改为元云自己的三份本体夹具 `testdata/ontology/{category,ontology,golden}.yaml`（与 `src/cli/examples/ontology/` 逐字一致）；代码、测试、文档清除旧示例口径。
+- [x] 测试：本体子集（合法三份夹具；slug/id_prefix/entity 空、约束语法错、枚举取值不在 values、指向不存在属性、list 值/元素非法）、记录校验与约束（含 list 不可为空）、按 slug 路由/404、`GET /ontology` 列举、`POST /golden/{slug}` 新建/合并/校验 400/冲突 422/鉴权、`mdm_id` 正则与多前缀；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
+- [x] 文档与版本：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README、ROADMAP、CHANGELOG 同步；`internal/version` = `0.1.0-beta.6`。
 
 ## 已做（`0.1.0-beta.5`：本体写入 `PUT /ontology`）
 
@@ -35,11 +44,11 @@
 
 ## 已做（`0.1.0-beta.1`：主数据 + 配套本体 MVP）
 
-- [x] 本体文件解析与校验：`ontology/customer.yaml` 固定子集（`entity` 必须「客户」、`identity.by` 必须指向 `required:true`+`unique:true` 字段、`on_conflict` 仅 `quarantine`、属性类型仅 `string`/`enum` 及 `required`/`unique`/`pattern`/`values`、两条白名单 `constraints`）；`relations` 不解析不参与计算；本体无效时停止消费、不动 inbox 且报错说明哪条不合法；每次处理重读不缓存。
+- [x] 本体文件解析与校验：本体对象固定子集（`identity.by` 必须指向 `required:true`+`unique:true` 字段、`on_conflict` 仅 `quarantine`、属性类型 `string`/`enum` 及 `required`/`unique`/`pattern`/`values`、`constraints` 规则）；`relations` 不解析不参与计算；本体无效时停止消费、不动 inbox 且报错说明哪条不合法；每次处理重读不缓存。
 - [x] `internal/store` 多对象读写：`Load`/`Save` 之上加 `Get`/`Put`/`Delete`/`List(prefix)`，`file` / `oss` 两驱动同形（目录以 `/` 结尾 0 字节对象上报、不报遍历起点自身），读与列举失败一律 error、不伪装空。
 - [x] `qtcloud-meta-provider process`：串行列举 `inbox/*.json` 按对象名排序逐个处理；解析与属性校验、幂等键 `source_sys+source_id`、识别字段、合并或新建、写 mapping / 黄金记录 / index / counter、删 inbox 原对象；异常进 `quarantine/` 且写 `.error.json`；单消费者串行、无 CAS/If-Match。
-- [x] `qtcloud-meta-provider rebuild-index`：离线扫描 `golden/customer/*.json` 重建 `golden/customer/index.json`；`index.json` 损坏时 `process` 停止消费、不动 inbox。
-- [x] 对象布局、字段与写序：`MDM-C-{6位序号}`、`sources[]`（sys/id/synced_at）与 UTC `updated_at`、非空覆盖/空值不覆盖/来源按 sys+id 去重追加、新建写序 counter → mapping 占位 → 黄金记录 → index → 删 inbox、mapping 占位后中断按 mapping.mdm_id 补建不新取号、counter 允许跳号。
+- [x] `qtcloud-meta-provider rebuild-index`：离线扫描 `golden/{slug}/*.json` 重建 `golden/{slug}/index.json`；`index.json` 损坏时 `process` 停止消费、不动 inbox。
+- [x] 对象布局、字段与写序：`MDM-<前缀>-{6位序号}`、`sources[]`（sys/id/synced_at）与 UTC `updated_at`、非空覆盖/空值不覆盖/来源按 sys+id 去重追加、新建写序 counter → mapping 占位 → 黄金记录 → index → 删 inbox、mapping 占位后中断按 mapping.mdm_id 补建不新取号、counter 允许跳号。
 - [x] 配置三段式新增 `ontology_key`、`golden_prefix`、`mapping_prefix`、`counter_key`、`inbox_prefix`、`quarantine_prefix`（环境变量 `QTCLOUD_META_*`），不引第二套前缀；默认不带子命令仍起 HTTP 服务，既有路由与 CORS 不变，HTTP 不新增同步业务端点。
 - [x] 测试覆盖规格第 11 节验收：本体解析/无效报错、合规生成、同识别码合并、同源同 ID 幂等、必填/类型/枚举/pattern/白名单 quarantine + error.json、mapping 冲突隔离、占位补建不取号、relations 不影响、索引损坏停消费与 rebuild 重建、两驱动 List/Get/Put/Delete 同形；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
 - [x] 文档与版本：README 路由/子命令/对象布局/环境变量/验证命令更新；CHANGELOG 新增 `provider/v0.1.0-beta.1`；`internal/version` = `0.1.0-beta.1`。

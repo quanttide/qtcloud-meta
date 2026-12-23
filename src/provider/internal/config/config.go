@@ -35,11 +35,13 @@ type Config struct {
 	// CategoriesKey 是标准范畴对象的键，与主数据共用同一驱动与路径
 	CategoriesKey string `json:"categories_key"`
 
-	// 主数据 + 本体 MVP 的对象键与前缀（统一走三段式，环境变量前缀 QTCLOUD_META_）
-	OntologyKey      string `json:"ontology_key"`
+	// 主数据 + 本体 MVP 的前缀（统一走三段式，环境变量前缀 QTCLOUD_META_）；
+	// 对象键按实体的 ontology slug 分片：ontology/{slug}.yaml、golden/{slug}/、
+	// counter/{slug}_seq.txt。
+	OntologyPrefix   string `json:"ontology_prefix"`
 	GoldenPrefix     string `json:"golden_prefix"`
 	MappingPrefix    string `json:"mapping_prefix"`
-	CounterKey       string `json:"counter_key"`
+	CounterPrefix    string `json:"counter_prefix"`
 	InboxPrefix      string `json:"inbox_prefix"`
 	QuarantinePrefix string `json:"quarantine_prefix"`
 
@@ -62,10 +64,10 @@ func Defaults() *Config {
 		StorePath:        "data",
 		StoreKey:         "meta.json",
 		CategoriesKey:    "categories.json",
-		OntologyKey:      "ontology/customer.yaml",
-		GoldenPrefix:     "golden/customer/",
+		OntologyPrefix:   "ontology/",
+		GoldenPrefix:     "golden/",
 		MappingPrefix:    "mapping/",
-		CounterKey:       "counter/customer_seq.txt",
+		CounterPrefix:    "counter/",
 		InboxPrefix:      "inbox/",
 		QuarantinePrefix: "quarantine/",
 		OSSEndpoint:      "oss-cn-hangzhou.aliyuncs.com",
@@ -103,10 +105,10 @@ func overlayEnv(cfg *Config) {
 	set(&cfg.StorePath, "QTCLOUD_META_STORE_PATH")
 	set(&cfg.StoreKey, "QTCLOUD_META_STORE_KEY")
 	set(&cfg.CategoriesKey, "QTCLOUD_META_CATEGORIES_KEY")
-	set(&cfg.OntologyKey, "QTCLOUD_META_ONTOLOGY_KEY")
+	set(&cfg.OntologyPrefix, "QTCLOUD_META_ONTOLOGY_PREFIX")
 	set(&cfg.GoldenPrefix, "QTCLOUD_META_GOLDEN_PREFIX")
 	set(&cfg.MappingPrefix, "QTCLOUD_META_MAPPING_PREFIX")
-	set(&cfg.CounterKey, "QTCLOUD_META_COUNTER_KEY")
+	set(&cfg.CounterPrefix, "QTCLOUD_META_COUNTER_PREFIX")
 	set(&cfg.InboxPrefix, "QTCLOUD_META_INBOX_PREFIX")
 	set(&cfg.QuarantinePrefix, "QTCLOUD_META_QUARANTINE_PREFIX")
 	set(&cfg.OSSEndpoint, "QTCLOUD_OSS_ENDPOINT")
@@ -138,10 +140,10 @@ func (c *Config) Validate() error {
 		val  string
 		env  string
 	}{
-		{"本体对象键", c.OntologyKey, "QTCLOUD_META_ONTOLOGY_KEY"},
+		{"本体前缀", c.OntologyPrefix, "QTCLOUD_META_ONTOLOGY_PREFIX"},
 		{"黄金记录前缀", c.GoldenPrefix, "QTCLOUD_META_GOLDEN_PREFIX"},
 		{"映射前缀", c.MappingPrefix, "QTCLOUD_META_MAPPING_PREFIX"},
-		{"计数器键", c.CounterKey, "QTCLOUD_META_COUNTER_KEY"},
+		{"计数器前缀", c.CounterPrefix, "QTCLOUD_META_COUNTER_PREFIX"},
 		{"inbox 前缀", c.InboxPrefix, "QTCLOUD_META_INBOX_PREFIX"},
 		{"隔离区前缀", c.QuarantinePrefix, "QTCLOUD_META_QUARANTINE_PREFIX"},
 	} {

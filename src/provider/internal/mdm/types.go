@@ -1,9 +1,10 @@
-// Package mdm 实现客户主数据 + 配套本体 MVP：串行消费 inbox、按本体校验、
+// Package mdm 实现主数据 + 配套本体 MVP：串行消费 inbox、按本体校验、
 // 幂等合并/新建、写 mapping/黄金记录/倒排索引/计数器、隔离异常，以及离线重建索引。
 package mdm
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,12 +12,16 @@ import (
 	"github.com/quanttide/qtcloud-meta-provider/internal/config"
 )
 
-// Layout 是主数据对象的键与前缀，全部来自 internal/config 三段式。
+// ErrOntologyNotFound 表示某 slug 的本体对象不存在（HTTP 映射 404）。
+var ErrOntologyNotFound = errors.New("本体文件不存在")
+
+// Layout 是主数据对象的键与前缀，全部来自 internal/config 三段式；
+// 按实体的 ontology slug 分片。
 type Layout struct {
-	OntologyKey      string
+	OntologyPrefix   string
 	GoldenPrefix     string
 	MappingPrefix    string
-	CounterKey       string
+	CounterPrefix    string
 	InboxPrefix      string
 	QuarantinePrefix string
 }
@@ -24,10 +29,10 @@ type Layout struct {
 // LayoutFromConfig 从配置取对象布局；前缀统一规范为以 / 结尾。
 func LayoutFromConfig(cfg *config.Config) Layout {
 	return Layout{
-		OntologyKey:      cfg.OntologyKey,
+		OntologyPrefix:   normalizePrefix(cfg.OntologyPrefix),
 		GoldenPrefix:     normalizePrefix(cfg.GoldenPrefix),
 		MappingPrefix:    normalizePrefix(cfg.MappingPrefix),
-		CounterKey:       cfg.CounterKey,
+		CounterPrefix:    normalizePrefix(cfg.CounterPrefix),
 		InboxPrefix:      normalizePrefix(cfg.InboxPrefix),
 		QuarantinePrefix: normalizePrefix(cfg.QuarantinePrefix),
 	}
@@ -44,11 +49,22 @@ func normalizePrefix(s string) string {
 	return s
 }
 
-// IndexKey 是倒排索引对象键；Key 从前缀派生，统一走配置。
-func (l Layout) IndexKey() string { return l.GoldenPrefix + "index.json" }
+// OntologyKey 是某实体本体对象的键：ontology/{slug}.yaml。
+func (l Layout) OntologyKey(slug string) string { return l.OntologyPrefix + slug + ".yaml" }
 
-// GoldenKey 是单条黄金记录的对象键。
-func (l Layout) GoldenKey(mdmID string) string { return l.GoldenPrefix + mdmID + ".json" }
+// GoldenPrefixFor 是某实体黄金记录与前缀目录的对象前缀。
+func (l Layout) GoldenPrefixFor(slug string) string { return l.GoldenPrefix + slug + "/" }
+
+// IndexKey 是某实体倒排索引对象键。
+func (l Layout) IndexKey(slug string) string { return l.GoldenPrefixFor(slug) + "index.json" }
+
+// GoldenKey 是某实体单条黄金记录的对象键。
+func (l Layout) GoldenKey(slug, mdmID string) string {
+	return l.GoldenPrefixFor(slug) + mdmID + ".json"
+}
+
+// CounterKey 是某实体 MDM_ID 序号计数器键：counter/{slug}_seq.txt。
+func (l Layout) CounterKey(slug string) string { return l.CounterPrefix + slug + "_seq.txt" }
 
 // MappingKey 是源 ID 映射对象键。
 func (l Layout) MappingKey(sourceSys, sourceID string) string {
@@ -65,15 +81,15 @@ type Source struct {
 // Golden 是黄金记录；字段值在 JSON 里与 mdm_id/sources/updated_at 同层。
 type Golden struct {
 	MDMID     string
-	Fields    map[string]string
+	Fields    map[string]any
 	Sources   []Source
 	UpdatedAt string
 }
 
-func newGolden(mdmID string, fields map[string]string, src Source, now string) *Golden {
+func newGolden(mdmID string, fields map[string]any, src Source, now string) *Golden {
 	g := &Golden{
 		MDMID:     mdmID,
-		Fields:    map[string]string{},
+		Fields:    map[string]any{},
 		Sources:   []Source{src},
 		UpdatedAt: now,
 	}
@@ -81,17 +97,30 @@ func newGolden(mdmID string, fields map[string]string, src Source, now string) *
 	return g
 }
 
-func mergeFields(dst, src map[string]string) {
+func mergeFields(dst, src map[string]any) {
 	for k, v := range src {
-		if strings.TrimSpace(v) != "" {
+		if fieldNonEmpty(v) {
 			dst[k] = v
 		}
 	}
 }
 
-func mergeGolden(g *Golden, fields map[string]string, src Source, now string) {
+func fieldNonEmpty(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x) != ""
+	case []string:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	default:
+		return false
+	}
+}
+
+func mergeGolden(g *Golden, fields map[string]any, src Source, now string) {
 	if g.Fields == nil {
-		g.Fields = map[string]string{}
+		g.Fields = map[string]any{}
 	}
 	mergeFields(g.Fields, fields)
 	found := false
@@ -111,7 +140,7 @@ func mergeGolden(g *Golden, fields map[string]string, src Source, now string) {
 func goldenJSON(g *Golden) ([]byte, error) {
 	m := map[string]any{}
 	for k, v := range g.Fields {
-		if strings.TrimSpace(v) != "" {
+		if fieldNonEmpty(v) {
 			m[k] = v
 		}
 	}
@@ -133,7 +162,7 @@ func parseGolden(raw []byte) (*Golden, error) {
 	if top == nil {
 		return nil, fmt.Errorf("不是合法 JSON 对象")
 	}
-	g := &Golden{Fields: map[string]string{}}
+	g := &Golden{Fields: map[string]any{}}
 	for k, v := range top {
 		switch k {
 		case "mdm_id":
@@ -150,10 +179,15 @@ func parseGolden(raw []byte) (*Golden, error) {
 			}
 		default:
 			var s string
-			if err := json.Unmarshal(v, &s); err != nil {
-				return nil, fmt.Errorf("字段 %s 不是字符串：%w", k, err)
+			if err := json.Unmarshal(v, &s); err == nil {
+				g.Fields[k] = s
+				continue
 			}
-			g.Fields[k] = s
+			var list []string
+			if err := json.Unmarshal(v, &list); err != nil {
+				return nil, fmt.Errorf("字段 %s 不是字符串或字符串数组：%w", k, err)
+			}
+			g.Fields[k] = list
 		}
 	}
 	if strings.TrimSpace(g.MDMID) == "" {
