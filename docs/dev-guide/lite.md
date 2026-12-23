@@ -1,13 +1,13 @@
-lite 开发指南（微信小程序）
+lite 开发指南（网页版只读站）
 
 项 内容
-端位 lite（包名 `qtcloud-meta-lite`，微信小程序）
-状态 已发版 0.1.0-alpha.1；Taro 4 + React + TS；只读展示：首页 + 标准范畴；数据仍是内置文件，尚未请求接口
+端位 lite（包名 `qtcloud-meta-lite`，Vite + React + TypeScript 网页版只读站）
+状态 已上线 `https://lite.meta.cloud.quanttide.com`（静态站，数据从网关 `GET /qtcloud-meta/categories` 读取）
 工程位置 `src/lite/`
-事实源 `src/lite/src/` 源码、`src/lite/package.json`、`src/lite/project.config.json`；包内 [README.md](../../src/lite/README.md) 与 [CHANGELOG.md](../../src/lite/CHANGELOG.md)
+事实源 `src/lite/src/` 源码、`src/lite/package.json`、`src/lite/vite.config.ts`、`src/lite/vitest.config.ts`、`src/lite/eslint.config.js`；包内 [README.md](../../src/lite/README.md)、[CHANGELOG.md](../../src/lite/CHANGELOG.md)、[ROADMAP.md](../../src/lite/ROADMAP.md)
 对应接口参考 [api-references/lite.md](../api-references/lite.md)
 
-本文按同目录 `provider.md`、`cli.md` 的形状写：给要改 qtcloud-meta 微信小程序的人看。包内 README 讲上架步骤，本文件讲工程、页面、数据源改造点与验收。
+本文按同目录 `provider.md`、`cli.md` 的形状写：给要改 qtcloud-meta lite 的人看。包内 README 讲入口与开发命令，本文件讲定位、工程结构、页面与数据层、本地验收与发布链路。
 
 —
 
@@ -15,230 +15,225 @@ lite 开发指南（微信小程序）
 
 1.1 定位
 
-· 量潮元云的微信小程序：Taro 4 + React + TypeScript，编译成 weapp，构建产物进 `dist/`。
-· 只读展示两页：首页（入口清单，现只有「标准范畴」一项）、标准范畴页（两个九宫格 18 格 + Context、Archive 两种不占格资产）。
-· 只消费、只展示：范畴的维护在 studio（见 [studio 交互设计](studio.md)），小程序不写任何东西。
+· 量潮元云的网页版只读展示站：Vite + React + TypeScript 单页应用，产物进 `dist/`，静态托管在 `https://lite.meta.cloud.quanttide.com`。
+· 只读展示两页：首页（一句定位 + 「标准范畴」入口）、标准范畴页（两个九宫格 18 格 + Context、Archive 两种不占格资产）。
+· 只消费、只展示：范畴的维护在 studio（见 [studio 交互设计](studio.md)），lite 不写任何东西。
+· 数据全部来自标准 API 网关 `GET https://api.quanttide.com/qtcloud-meta/categories`；页面不内置数据、不硬编码 18 格的名称与中文名。
 
 1.2 边界
 
 · 不写入：没有表单、保存、提交，也不调用任何写接口。
-· 不做登录：不接微信登录、不取用户信息、不带 `Authorization`；它要消费的范畴读接口免鉴权。
-· 不接 provider 写面：接入后也只请求只读 GET 端点。
-· 现行实现不请求任何接口：数据在 `src/lite/src/data/category.ts` 内置，运行时纯本地，`src/lite/src/` 里没有任何 request / fetch 调用。包内 README 的上架步骤也按「当前页面本地数据、无请求，真机不需合法域名」写；接接口后要改这条（见 4.7）。
-· 不新增服务端接口、不改网关路由：小程序只是消费方，路由登记表的正本在范畴仓。
+· 不做登录：不接登录、不取用户信息、不带 `Authorization`；消费的范畴读接口免鉴权。
+· 不接 provider 写面：只请求只读 GET 端点 `/categories`。
+· 不直连 FC：页面只认网关基址，一律走 `https://api.quanttide.com/qtcloud-meta`，请求只出现 `src/categories.ts` 一处。
+· 不新增服务端接口、不改网关路由：lite 只是消费方，路由登记表的正本在范畴仓（`categories/quanttide-platform/scripts/api-gateway/deploy.sh`）。
 
 —
 
-2. 工程结构
+2. 技术栈与工程结构
 
-2.1 目录
+2.1 技术栈与工具链
+
+· 运行时依赖：`react` `^19.2.6`、`react-dom` `^19.2.6`、`react-router-dom` `^7.18.2`（照 `src/lite/package.json`）。
+· 构建与开发：`vite` `^8.0.12`、`@vitejs/plugin-react` `^6.0.1`、`typescript` `~6.0.2`。
+· 测试：`vitest` `^5.0.0`、`jsdom` `^30.0.1`、`@testing-library/react` `^16.3.3`、`@testing-library/jest-dom` `^7.0.1`；`vitest.config.ts` 用 `jsdom` 环境与 `globals: true`。
+· 静态检查：`eslint` `^10.3.0`、`typescript-eslint` `^8.59.2`、`@eslint/js` `^10.0.1`、`eslint-plugin-react-hooks` `^7.1.1`、`eslint-plugin-react-refresh` `^0.5.2`；`eslint.config.js` 是 flat config，忽略 `dist`，只检查 `**/*.{ts,tsx}`，`globals.browser`。
+· 包元数据：`private: true`、`type: "module"`；工具链与脚本骨架照同仓 `src/site`。
+· 类型配置：`tsconfig.json` 是引用壳，指向 `tsconfig.app.json`（`target` `ES2020`、`jsx` `react-jsx`、`strict`、`noUnusedLocals` / `noUnusedParameters`、`moduleResolution` `bundler`、`noEmit`，只含 `src`）与 `tsconfig.node.json`（含 `vite.config.ts`、`vitest.config.ts`）。
+
+2.2 目录
 
 ```text
 src/lite/
-├── package.json / package-lock.json     脚本与依赖（Taro 4.3.0、React 18、TS 5.4）
-├── project.config.json                  微信开发者工具项目配置（miniprogramRoot 指 dist/）
-├── tsconfig.json                        TS 配置（jsx: react-jsx，paths `@/*` → `./src/*`）
-├── babel.config.js                      babel-preset-taro（react / ts / webpack5）
-├── .gitignore                           dist/、node_modules/ 等不入库
-├── README.md / CHANGELOG.md             包内说明与版本；发布 tag `lite/vX.Y.Z`
-├── config/
-│   ├── index.ts                         Taro 主配置，按 NODE_ENV 合并 dev / prod
-│   ├── dev.ts                           开发构建（logger 打开、mini/h5 空扩展）
-│   └── prod.ts                          生产构建（mini/h5 空扩展）
-├── types/global.d.ts                    @tarojs/taro 类型、静态资源声明、环境变量声明
+├── package.json / package-lock.json     脚本与依赖；`npm` 命令的唯一来源
+├── vite.config.ts                       构建配置：react 插件与 injectEnv 基址注入
+├── vitest.config.ts                     测试配置：jsdom + globals，react 插件
+├── eslint.config.js                     eslint flat config
+├── tsconfig.json / tsconfig.app.json / tsconfig.node.json
+├── index.html                           页面外壳：lang zh-CN、标题「量潮元云 Lite｜标准范畴只读展示」
+├── public/favicon.svg                   站点图标
+├── README.md / CHANGELOG.md / ROADMAP.md 包内说明、版本记录与版本规划
+├── .gitignore                           dist/、node_modules/、.DS_Store、*.local 不入库
 └── src/
-    ├── app.ts                           应用入口：useLaunch 日志，透传 children
-    ├── app.config.ts                    页面注册与全局窗口样式
-    ├── app.scss                         全局 page 背景
-    ├── index.html                       Taro 模板页
-    ├── data/
-    │   └── category.ts                  标准范畴内置数据（只读摘录）
-    └── pages/
-        ├── index/
-        │   ├── index.tsx                首页：入口清单
-        │   ├── index.scss
-        │   └── index.config.ts          页面标题「量潮元云」
-        └── category/
-            ├── category.tsx             标准范畴页：GridTable 与不占格渲染
-            ├── category.scss
-            └── category.config.ts       页面标题「标准范畴」
+    ├── main.tsx                         入口：`createRoot` + `StrictMode`，挂载 `App`
+    ├── App.tsx                          外壳（页头 / 内容 / 页脚）与 `HashRouter`；导出 `AppRoutes` 供测试
+    ├── routes.ts                        站内路由路径唯一来源：`/` 与 `/category`
+    ├── models.ts                        接口响应类型（字段名与接口同形）
+    ├── categories.ts                    取数入口：基址、校验、错误分类、`fetchCategories`
+    ├── vite-env.d.ts                    声明构建期注入的 `QTCLOUD_META_PROVIDER_URL`
+    ├── components/GridTable.tsx         九宫格渲染（按 `rows` / `cols` 长度渲染，不写死 3×3）
+    ├── pages/Home.tsx                   首屏：标题、定位、到标准范畴的入口
+    ├── pages/Category.tsx               标准范畴页：加载 / 空数据 / 故障 / 就绪四态与两格 + 不占格
+    ├── App.css / index.css              样式（BEM `lite*` / `index__*` / `cat__*`）
+    └── App.test.tsx                     测试：加载、取数 URL、200 渲染、500 重试、404 两种语义
 ```
 
-2.2 Taro 配置
+2.3 路由与外壳
 
-· `config/index.ts`：`projectName: 'qtcloud-meta-lite'`、`designWidth: 750`、`sourceRoot: 'src'`、`outputRoot: 'dist'`、`framework: 'react'`、`compiler: 'webpack5'`；`cache.enable: false`；插件 `@tarojs/plugin-generator`；`mini.postcss.pxtransform` 开、`cssModules` 关；`webpackChain` 挂 `tsconfig-paths-webpack-plugin`（配合 tsconfig 的 `@/*` 别名）。按 `process.env.NODE_ENV` 合并 `config/dev.ts`（development）或 `config/prod.ts`（production）。`defineConstants` 当前为空——要注入网关基址就放这里。
-· `babel.config.js`：`presets: [['taro', { framework: 'react', ts: true, compiler: 'webpack5' }]]`。类型剥离走 Babel，**构建不保证做全量类型检查**，改完建议另跑 `npx tsc --noEmit` 自查。
-· `tsconfig.json`：`target: es2017`、`module: commonjs`、`jsx: react-jsx`、`strictNullChecks: true`、`noUnusedLocals` / `noUnusedParameters: true`、`noImplicitAny: false`；`resolveJsonModule: true`；`paths: { "@/*": ["./src/*"] }`。
-· `project.config.json`：`miniprogramRoot: "./dist"`、`projectname: "qtcloud-meta-lite"`、`compileType: "miniprogram"`、`setting.urlCheck: true`、`appid: "touristappid"`（仍是占位值，见 4.7、6）。
-· `types/global.d.ts`：引用 `@tarojs/taro` 类型，声明图片 / 样式模块，声明 `NODE_ENV`、`TARO_ENV`、`TARO_APP_ID`。
-
-2.3 页面与路由
-
-· 页面注册在 `src/app.config.ts` 的 `pages`：`pages/index/index`、`pages/category/category`；列表首个即启动页——首页。全局窗口 `navigationBarTitleText: '量潮元云'`、导航栏白底黑字（`#fff` / `black`）、`backgroundTextStyle: 'light'`。
-· 每页一个目录三件套：`<name>.tsx`（页面组件）、`<name>.scss`、`<name>.config.ts`（页面标题：首页「量潮元云」、范畴页「标准范畴」）。
-· 跳转只有一处：首页卡片的 `navigateTo({ url: '/pages/category/category' })`；生命周期钩子 `useLoad` 与 `navigateTo` 均来自 `@tarojs/taro`。
-· `app.ts` 的 `useLaunch` 只打一行日志并原样返回 `children`，不设全局状态与请求拦截。
-
-2.4 数据文件
-
-· 数据在 `src/lite/src/data/category.ts`，导出两个接口与三份数据：
-  - `Cell { name: string; label: string }`（英文名进报告与文件名，中文名给展示）；
-  - `Grid { title; rowDim; colDim; rows; cols; cells: Cell[][] }`（`cells` 与 `rows` 同序，每行与 `cols` 同序）；
-  - `statement`（陈述型记忆，行维度「时间」× 列维度「类型」）、`procedural`（程序型记忆，行维度「约束力」× 列维度「消费对象」）、`ungridded`（两项：`{ cell: Cell, role: string }`，Context 与 Archive）。
-· 文件头注明口径：正本是元工程案例集的《量潮标准范畴》，这里是它的**只读摘录**，正本改了随改。
-· 与服务端 `categories.json` 同形但少两项：本地 `Grid` 没有 `name`，顶层没有 `source` 与 `updatedAt`（服务端有）；`cells` 与 `ungridded` 的结构一致。切接口时补模型即可，见 4.3。
+· `App.tsx` 用 `HashRouter`：路由路径为 hash（首页 `/`，标准范畴页 `/#/category`）；改选 hash 而非 history 是为了静态托管无需服务端回退，任何字节站都能直接打开。
+· `AppRoutes` 路由表单独导出（测试用 `MemoryRouter` 包它）：`/` 渲染 `Home`，`/category` 渲染 `Category`，其余 `*` 用 `Navigate` 重定向回首页（`replace`）。
+· 外壳：页头左边 `Link`「量潮元云 Lite」回首页，`<main>` 放 `AppRoutes`，页脚一行 `lite.meta.cloud.quanttide.com`。
+· `routes.ts` 只导出 `ROUTE_PATHS = { home: '/', category: '/category' }`，页面与外壳都从这里取路径，不各写一份字符串。
+· `index.html` 的 `<title>` 与 `meta name="description"` 写站点定位，`<div id="root">` 挂 `src/main.tsx`。
 
 —
 
-3. 页面构成
+3. 页面与渲染
 
-3.1 首页（`pages/index/index.tsx`）
+3.1 首页（`src/pages/Home.tsx`）
 
-· 页头：标题「量潮元云」、副标题「系统的元认知工具 · 只读展示」。
-· 入口清单是一个 `entries` 数组，现仅一项：`{ title: '标准范畴', desc: '两个九宫格 18 格 + Context、Archive', url: '/pages/category/category' }`；每项渲染成一张卡片，`onClick` 调 `navigateTo`。
-· 加新入口 = 往 `entries` 加一项 + 在 `src/app.config.ts` 注册对应页面 + 新建页面目录三件套。
+· 页头：`<h1>`「量潮元云」、一句副标题「系统的元认知工具 · 只读展示」。
+· 入口只有一张卡：`Link` 到 `ROUTE_PATHS.category`，标题「标准范畴」、说明「两个九宫格 18 格 + Context、Archive」。
+· 首页不取数、不请求接口；加新入口 = 在 `routes.ts` 加路径 + 在 `AppRoutes` 注册路由 + 新建页面文件。
 
-3.2 标准范畴页（`pages/category/category.tsx`）
+3.2 标准范畴页（`src/pages/Category.tsx`）
 
-· 直接从 `@/data/category` 导入 `statement`、`procedural`、`ungridded`（以及类型 `Grid`）。
-· 页首一句说明：「标准范畴 = 两个九宫格 18 格 + Context、Archive 两种不占格资产。正本：《量潮标准范畴》。」
-· 两格按 `statement` → `procedural` 顺序各渲染一个 `GridTable`。
-· 末尾「不占格」区块遍历 `ungridded`：每项一张卡，左边是 `cell.name` / `cell.label`，右边是 `role`。
+· 页首固定说明：「标准范畴 = 两个九宫格 18 格 + Context、Archive 两种不占格资产。正本：《量潮标准范畴》。」
+· 组件内 `useState` 持 `LoadState`：`loading` / `ready`（带 `CategoriesResponse`）/ `empty`（带文案）/ `error`（带文案）；另用一个 `nonce` 计数触发重试。
+· 进页 `useEffect` 建 `AbortController`，调 `fetchCategories(controller.signal)`；卸载或依赖变化时 `abort()`，回调里先看 `controller.signal.aborted` 再落状态。
+· 200 但 `grids.length === 0 && ungridded.length === 0` 也算空数据，落 `empty`，文案「数据面上还没有标准范畴。」。
+· `CategoriesNotFoundError` 落 `empty`；其余 `CategoriesError` 与未知错误落 `error`。
+· 重试按钮 `reload()`：先把状态置回 `loading`，再 `nonce + 1` 触发 effect 重新取数（`fetch` 的 `AbortController` 会随 effect 清理重建）。
 
-3.3 GridTable 渲染
+3.3 四态呈现
 
-· `GridTable` 定义在 `category.tsx` 内部（未抽公共目录），只吃 `{ grid: Grid }` 一个参数：
-  1. 头部：`grid.title` 在左，`${grid.rowDim} × ${grid.colDim}` 在右；
+| 状态 | 界面 | 语义 |
+|:--|:--|:--|
+| `loading` | `<p role="status">`「标准范畴加载中…」 | 进页与重试中，不渲染空页 |
+| `ready` | 两个 `GridTable` + 「不占格」区块 + 数据口径行 | 正常渲染 |
+| `empty` | `<p role="status">` 显示「数据面上还没有标准范畴。」 | 404 `not_found` 或整份无数据，不算故障、不出 `alert`、不给重试按钮 |
+| `error` | `<section role="alert">` 显示错误文案 + 「重试」按钮 | 网络失败、非 200、非 `not_found` 的 404、非 JSON、结构不符；点「重试」重新请求 |
+
+3.4 GridTable 与不占格
+
+· `src/components/GridTable.tsx` 只吃 `{ grid: Grid }` 一个参数，输出 `<section aria-label={grid.title}>`：
+  1. 头部：`<h2>` 放 `grid.title`，右端 `{grid.rowDim} × {grid.colDim}`；
   2. 列头行：空角 + 按 `grid.cols` 逐列渲染列标签；
   3. 行体：按 `grid.rows` 逐行，行名角放 `rows[r]`，随后渲染 `grid.cells[r]` 逐格；格内上行 `cell.name`、下行 `cell.label`。
-· 单元格以 `cell.name` 作 key（要求格内英文名不重复）；行列位置靠数组下标对应，不靠坐标字段。
-· 18 格 = 2 格 × 3 行 × 3 列；不占格 2 项。组件不写死 3×3，行列按 `rows` / `cols` 长度渲染——格数变了不用改组件，改数据。
-· 样式全在 `category.scss`（BEM `cat__*`，按 750 设计稿写 px，经 pxtransform 转换）。
+· 单元格以 `cell.name` 作 key；行列位置靠数组下标对应，不靠坐标字段；行列数跟 `rows` / `cols` 长度走，现行 18 格 = 2 格 × 3 行 × 3 列。
+· 标准范畴页按响应 `grids` 顺序渲染每个 `GridTable`（key 用 `grid.name`），现行依次是陈述型记忆（3×3）、程序型记忆（3×3）。
+· 末尾 `<section aria-label="不占格">` 带 `<h2>`「不占格」，遍历响应 `ungridded`：每项一张卡，左边 `cell.name` / `cell.label`，右边 `role`（现行两项：Context、Archive）。
+· 就绪态末尾一行「数据口径：{source} · 更新：{updatedAt}」，原样展示响应里的两个字符串。
+· 页面与组件都不判断数据对错（不校验格数、不补格），只按响应渲染。
 
 —
 
-4. 数据源与改造点（从内置文件切到网关接口）
+4. 数据层
 
-4.1 现状与目标
+4.1 模型（`src/models.ts`）
 
-· 现状：`category.tsx` 直接 `import` 内置数据，无状态、无请求、无错误态。
-· 目标：改为请求标准 API 网关 `https://api.quanttide.com/qtcloud-meta` 的 `GET /categories` 读整份范畴（两格 + 不占格）。数据正本在 OSS 桶 `qtcloud-meta-provider` 的对象 `categories.json`，口径同 [src/provider/testdata/categories.json](../../src/provider/testdata/categories.json)；接口契约与字段表见 [api-references/lite.md](../api-references/lite.md)。
+· `Cell { name: string; label: string }`；`Grid { name; title; rowDim; colDim; rows: string[]; cols: string[]; cells: Cell[][] }`；`UngriddedItem { cell: Cell; role: string }`；`CategoriesResponse { source: string; updatedAt: string; grids: Grid[]; ungridded: UngriddedItem[] }`。
+· 字段名逐字照抄服务端：`rowDim`、`colDim`、`updatedAt`（大小写敏感），不转 camelCase、不改下划线。
+· `source`、`updatedAt` 是不透明字符串，透传/展示即可，不按时间戳解析（样本里 `updatedAt` 为 `2026-12-24`）。
 
-4.2 改哪个文件
+4.2 取数入口（`src/categories.ts`）
 
-· `src/lite/src/pages/category/category.tsx`：把三份 import 换成组件内状态（`useState` + `useLoad` / `useEffect` 里发请求），`GridTable` 入参沿用 `Grid` 形状，把 `statement` / `procedural` 换成响应 `grids` 里的两项（按 `name` 或顺序取），`ungridded` 换成响应里的 `ungridded`。
-· 新增一个入口层（建议 `src/lite/src/api/categories.ts`）：放网关基址、`Taro.request` 调用函数与响应 TS 模型；页面只拿数据。基址可以放进 `config/index.ts` 的 `defineConstants`，改环境只动一处。
-· `src/lite/src/data/category.ts`：切到接口并验收一致后删掉，或降为离线占位（见 4.6）。
-· 不用改：`config/index.ts` 的构建配置、页面路由、`GridTable` 的渲染逻辑、样式。
+· `DEFAULT_PROVIDER_URL = 'https://api.quanttide.com/qtcloud-meta'`；`providerUrl()` 读 `import.meta.env.QTCLOUD_META_PROVIDER_URL`，`trim()` 后为空或未注入则回落默认值，并去掉末尾斜杠。
+· 两个错误类：`CategoriesError extends Error`（取数失败：网络、非 200、结构不符）、`CategoriesNotFoundError extends CategoriesError`（数据面尚未上传，归「暂无数据」）。
+· `fetchCategories(signal?)`：`fetch(`${providerUrl()}/categories`, { signal })`——只发一次 GET，不带 `Authorization`、不带查询参数、不带自定义头。
+· 结构校验：`isCategoriesResponse` 逐层查 `source` / `updatedAt` 为字符串、`grids` 每项 `name` / `title` / `rowDim` / `colDim` 为字符串、`rows` / `cols` 为字符串数组、`cells` 为二维 `{name,label}` 数组、`ungridded` 每项 `{cell:{name,label}, role:string}`。
+· 错误分类顺序：
+  1. `fetch` 抛错（断网、跨域被拒等）→ `CategoriesError`「取标准范畴失败：{消息}」；
+  2. `404`：解析响应体取 `body.error.code`，等于 `not_found` 则抛 `CategoriesNotFoundError`「数据面上还没有标准范畴。」；拿不到该形状（含非 JSON 的 404）则抛 `CategoriesError`「取标准范畴失败：接口返回 404（网关路由或路径有误）」；
+  3. 其他 `!res.ok` → `CategoriesError`「取标准范畴失败：接口返回 {status}」；
+  4. 响应体不是 JSON → 「取标准范畴失败：接口没回 JSON」；
+  5. 结构不符 → 「取标准范畴失败：响应不符合标准范畴结构」。
 
-4.3 接口字段与 TS 模型同形
+4.3 构建期基址变量与注入
 
-`GET /categories` 的 200 响应（整份）：
+· 变量名 `QTCLOUD_META_PROVIDER_URL`，**不带 `VITE_` 前缀**（仓库约定）；`src/vite-env.d.ts` 声明 `ImportMetaEnv.QTCLOUD_META_PROVIDER_URL`。
+· `vite.config.ts` 的 `injectEnv()` 插件在 `config()` 里读 `process.env.QTCLOUD_META_PROVIDER_URL?.trim()`，未设则用 `DEFAULT_PROVIDER_URL`，经 `define` 写入 `import.meta.env.QTCLOUD_META_PROVIDER_URL`；插件与 `react()` 一起挂在 `plugins`。
+· 本地未设变量时客户端回落到 `https://api.quanttide.com/qtcloud-meta`；`deploy-lite.yml` 现未设该变量，线上构建走默认值；改指向别的网关时在构建环境注入即可，不用改页面。
+· 测试用 `vi.stubEnv('QTCLOUD_META_PROVIDER_URL', 'https://api.example.com/qtcloud-meta')` 验证请求拼的是注入基址 + `/categories`，不连真实网络。
+· 整个 `src/` 只有 `categories.ts` 一处拼请求地址；没有 `fcapp.run`、没有第二个基址。
 
-```json
-{
-  "source": "元工程案例集《量潮标准范畴》（docs/gallery/metaphysics/category/index.md）",
-  "updatedAt": "2026-12-24",
-  "grids": [
-    {
-      "name": "statement",
-      "title": "陈述型记忆",
-      "rowDim": "时间",
-      "colDim": "类型",
-      "rows": ["过去", "现在", "未来"],
-      "cols": ["事件类", "语义类", "自我类"],
-      "cells": [[{ "name": "Report", "label": "报告" }]]
-    }
-  ],
-  "ungridded": [
-    { "cell": { "name": "Context", "label": "上下文" }, "role": "九宫格的默认入口：观察与约束从这里进入" }
-  ]
-}
-```
+4.4 请求节奏
 
-（字段含义见接口参考第 4 节；示例取了 testdata 的真实内容并裁掉其余格与项。）
-
-· 本地 `Grid` 只需补 `name: string`；再定义整份响应的类型：`CategoriesResponse { source: string; updatedAt: string; grids: Grid[]; ungridded: { cell: Cell; role: string }[] }`。补齐后 `GridTable` 无需改动（它只读 `title` / `rowDim` / `colDim` / `rows` / `cols` / `cells`）。
-· 字段名逐字照抄服务端：`rowDim`、`colDim`、`updatedAt`（大小写敏感），不要改写成下划线。
-· `source`、`updatedAt` 是字符串，透传即可；不要按时间戳解析（样本里 `updatedAt` 是 `2026-12-24`）。
-· 单格端点 `GET /categories/{name}`（`name` 大小写不敏感，格内回 `{name,label,grid,gridTitle,row,col}`，不占格回 `{name,label,ungridded:true,role}`）本轮展示页用不上；整份一次取完即可。
-
-4.4 请求与缓存
-
-· 用 `Taro.request({ url, method: 'GET' })`；不带 `Authorization`、不加自定义鉴权头（端点免鉴权）。
-· 一个页面一个请求（整份 `/categories`）；不逐格发请求。
-· 缓存：先用页面状态——`useLoad` 进页取一次。如需减少重复请求，可加会话级内存缓存（同一运行期不重复请求）；**不做**持久化本地缓存（数据正本在服务端，改内容 = 传对象，没有通知机制）。不加下拉刷新、不做轮询。
-· 加载中显示占位文案或骨架，不要直接渲染空页。
-
-4.5 错误态
-
-· 网络失败 / 非 200 / 非 404：页面显示错误文案 + 「重试」按钮（重新请求），区分于「暂无数据」。
-· 404 且响应体是 `{"error":{"code":"not_found",...}}`：桶里还没上传 `categories.json`，显示「暂无数据」占位，不算异常。
-· 拿不到 provider 错误形状的 404：网关层（路由未登记或路径写错），按故障排障，不要显示成「暂无数据」；区分办法与错误表见 [接口参考第 7 节](../api-references/lite.md)。
-· 若把内置 `category.ts` 留作离线占位，请求失败时可回落到内置数据，并在页面明示「离线内置数据」。
-
-4.6 与内置数据的过渡
-
-· 两处一份数据：正本是 OSS 桶 `qtcloud-meta-provider` 的 `categories.json`（业务默认值由「元工程案例集《量潮标准范畴》」给出）；`category.ts` 是它的只读摘录。
-· 切换顺序：服务端上传 `categories.json` → 网关 `GET /categories` 200 → lite 改请求 → 构建并逐格比对与内置摘录一致 → 删 `category.ts` 或降为离线占位。
-· 两边不一致时以服务端为准；切到接口后不要再手改内置文件当数据源。
-
-4.7 微信域名前置（接入接口前必须做）
-
-1. 微信公众平台 →「开发者工具 / 服务器域名」把 `api.quanttide.com` 加进 request 合法域名。
-2. `project.config.json` 的 `setting.urlCheck` 为 `true`，开发者工具本地调试同样校域名；不配就请求失败。
-3. `project.config.json` 的 `appid` 仍是占位 `touristappid`，要换成正式 AppID 才能上传与真机预览。
-4. 真机校验必须在**体验版**上做（开发者工具通过不等于真机通过）；接口走 HTTPS。
+· 一页一次请求（整份 `/categories`），不逐格请求、不轮询、不做下拉刷新。
+· 不做持久化缓存（无 localStorage / sessionStorage），也不做全局状态缓存；状态只活在标准范畴页组件里，重试即重新取数。
+· 请求可取消：effect 清理时 `AbortController.abort()`，避免卸载后落状态。
 
 —
 
-5. 本地构建与验收
+5. 本地开发与验收
 
 5.1 命令（逐字取自 `src/lite/package.json` 的 `scripts`）
 
 ```bash
 cd src/lite
-npm ci
-npm run dev:weapp     # 即 taro build --type weapp --watch：监听构建
-npm run build:weapp   # 即 taro build --type weapp：产物进 dist/
+npm install
+npm run dev      # vite --host 0.0.0.0
+npm run build    # tsc -b && vite build，产物进 dist/
+npm run lint     # eslint .
+npm test         # vitest run（jsdom + RTL，mock fetch，不连真实网络）
+npm run preview  # vite preview --host 0.0.0.0
 ```
 
-· `package.json` 只有三个脚本：`new`（`taro new`）、`build:weapp`（`taro build --type weapp`）、`dev:weapp`（`npm run build:weapp -- --watch`）。
-· **没有测试脚本，也没有 lint / typecheck 脚本**：验收不靠测试框架，靠构建 + 工具预览 + 真机体验版。
-· 类型自查（可选，不属于脚本门禁）：`npx tsc --noEmit`。
+· `build` 先跑 `tsc -b` 再做 `vite build`，类型检查在构建门内；`dist/` 与 `node_modules/` 不入库。
+· 本地起 dev / preview 都把 host 设成 `0.0.0.0`，便于容器或局域网访问。
 
-5.2 验收靠什么
+5.2 测试如何 mock fetch（`src/App.test.tsx`）
 
-1. `npm run build:weapp` 退出码 0、`dist/` 生成。
-2. 微信开发者工具导入 `src/lite`（按 `project.config.json` 的 `miniprogramRoot` 打开 `dist/`），逐页自看：
-   - 首页：入口清单只有「标准范畴」一项，点击进范畴页；
-   - 范畴页：两格依次为陈述型记忆（3×3）、程序型记忆（3×3），共 18 格，行列标签与每格 name / label 正确；
-   - 不占格：Context、Archive 两项，name / label 与 role 齐全。
-3. 接入接口后加看：开发者工具网络面板 `GET /categories` 200、数据与内置摘录一致；断网与 404 两种错误态的文案与重试；配好域名后在体验版真机复看一遍。
+· 夹具 `categories` 是与 provider testdata 同形的整份响应（两格 18 格 + Context、Archive），测试不读真实网络也不读磁盘。
+· `mockFetch(status = 200, body = categories)`：用 `vi.fn` 建一个返回 `new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })` 的假 `fetch`，再 `vi.stubGlobal('fetch', fn)`，并把 mock 返回给断言用。
+· 加载态测试改用永不 resolve 的 `vi.fn(() => new Promise(() => {}))` 停在 `loading`。
+· `renderPage(path)` 用 `MemoryRouter initialEntries={[path]}` 包 `AppRoutes`，不依赖浏览器地址栏；`beforeEach` 用 `vi.stubEnv` 注入测试基址，`afterEach` 做 `cleanup()`、`vi.unstubAllGlobals()`、`vi.unstubAllEnvs()`。
+· 七条用例（`npm test` 实跑 7 passed）：首屏标题 / 定位 / 入口 href 为 `/category`；加载态文案；请求只发一次且 URL 为 `https://api.example.com/qtcloud-meta/categories`；200 后两个九宫格标题、每格 9 个英文名、抽查 `Report` / `报告` / `Laboratory` / `实验室`、不占格 `Context` / `上下文` / `Archive` / `归档` 与 `role`；500 出 `alert` 文案「取标准范畴失败：接口返回 500」、点「重试」后渲染成功且 `alert` 消失；404 `not_found` 走空数据文案且不出 `alert`、不渲染九宫格；404 非 `not_found` 形状（响应体 `Not Found`）出 `alert` 文案「接口返回 404（网关路由或路径有误）」并带「重试」。
+
+5.3 手工验收
+
+1. `npm run build`、`npm run lint`、`npm test` 三绿（发布门禁同这三条）。
+2. `npm run dev` 开首屏：标题、定位、标准范畴卡片；点进 `/#/category`，浏览器网络面板应只有一次 `GET .../categories`。
+3. 正常 200：两格依次陈述型记忆（3×3）、程序型记忆（3×3），18 格的 name / label 与行列标签齐；不占格 Context、Archive 的 name / label 与 role 齐；底部有数据口径与更新行。
+4. 用 DevTools 把接口改成 500 或断网：出红色错误区 + 「重试」；恢复后点「重试」能渲染。
+5. 把响应改成 404 `{"error":{"code":"not_found","message":"…"}}`：出「数据面上还没有标准范畴。」且无重试；把响应改成非 JSON 的 404：出网关/路径错误文案并可重试。
+6. 刷新 `/#/category` 深链能直接打开（hash 路由不依赖服务端回退）。
 
 —
 
 6. 发布
 
-· 按子包惯例打 tag `lite/vX.Y.Z`；版本号在 `src/lite/package.json` 的 `version` 与 `src/lite/CHANGELOG.md` 小节同号；构建产物 `dist/` 不入库。
-· CI 待配：`.github/workflows/` 现有 `deploy-site.yml`、`deploy-provider.yml`、`release-cli.yml`，没有 lite 流水线；首次发版时配 `npm ci` → `npm run build:weapp` → miniprogram-ci 上传体验版。
-· 上传需要三项密钥（环境变量注入，不入库）：`MINIPROGRAM_PRIVATE_KEY` / `MINIPROGRAM_APPID` / `MINIPROGRAM_ROBOT`。
-· 上架准备（注册 AppID 替换 `touristappid`、开发者工具导入、服务器域名、服务类目与隐私指引、体验版验收后提审）照包内 [README.md](../../src/lite/README.md)；其中「当前页面纯本地无请求、真机不需合法域名」一条，在接入接口并配好域名后要同步改掉。
+6.1 tag 与流水线
+
+· 推 tag `lite/*`（形如 `lite/vX.Y.Z`）触发 `.github/workflows/deploy-lite.yml`；`concurrency.group` 为 `deploy-qtcloud-meta-lite`、`cancel-in-progress: false`。
+· 作业单个 `deploy`，`runs-on: ubuntu-latest`、`actions/setup-node@v4` 指定 `node-version: '24'`。
+· 步骤顺序：`checkout` → `Lint & Test & Build`（在 `working-directory: src/lite` 跑 `npm ci && npm run lint && npm test && npm run build`，测试在构建前，红即不发）→ `Setup ossutil`（`manyuanrong/setup-ossutil@v3.0`，endpoint `oss-cn-hangzhou.aliyuncs.com`）→ 上传产物 → `Refresh CDN`。
+· 版本三处同号：`src/lite/package.json` 的 `version`、`src/lite/CHANGELOG.md` 的 `## [<版本>]` 小节、tag；`dist/` 不入库。
+· 流水线只用两个组织级 GitHub secrets：`ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`（注入 ossutil 与 CDN 刷新）；workflow 不做 terraform apply。
+
+6.2 上传与缓存
+
+· 桶：`OSS_BUCKET = qtcloud-meta-lite`；上传用 `ossutil cp src/lite/dist/ oss://$OSS_BUCKET/ -r -f`。
+· 带指纹的静态资源（除 `index.html`）打长缓存：`--exclude "index.html" --meta=Cache-Control:public,max-age=31536000`。
+· 入口文件 `index.html` 单独上传并打 `Cache-Control:no-cache`，保证新版本入口不被长缓存钉住。
+· 刷 CDN：用阿里云 CDN SDK 建 `RefreshObjectCaches` 请求，对 `https://lite.meta.cloud.quanttide.com/` 做 `Directory` 刷新。
+
+6.3 IaC 与证书
+
+· 站点资源清单在 `manifests/terraform/lite.tf`：模块 `git::https://github.com/quanttide/quanttide-terraform-toolkit.git//modules/aliyun-static-site?ref=aliyun-static-site/v0.3.0`，参数 `name = "lite"`、`domain = "lite.meta.cloud.quanttide.com"`、`bucket = "qtcloud-meta-lite"`、`project = "qtcloud-meta"`、`enable_https = true`。
+· 模块一次建好：OSS 桶、CDN 域名、DNS、私有回源、SPA 回退与强制 HTTPS；起站与改动都在本地 `terraform apply -target=module.lite`（照 `manifests/terraform/README.md` 的 auth 与远程状态约定，状态键 `qtcloud-meta/terraform.tfstate`）。
+· 证书：`lite.meta.cloud.quanttide.com` 是四层子域，`*.cloud.quanttide.com` 泛域名盖不到；须用 `acme.sh` 对 `*.meta.cloud.quanttide.com` 单域名签发并绑定到本 CDN 域名，首次部署只建桶 / CDN / DNS，证书就位后再开 `https_force`（即 `enable_https`）；装续期重绑钩子，证书续期后重绑到 CDN 域名，避免到期回退成 HTTP。
+· 产出物在 `manifests/terraform/outputs.tf`：`lite_bucket`、`lite_cdn_domain`、`lite_cdn_cname`，核对 DNS 与桶名时从这里取。
 
 —
 
 7. 不做的事
 
-· 不写入：不写、不改范畴；范畴维护在 studio（[studio 交互设计](studio.md)）。
-· 不做登录：不接微信登录、不取用户信息、不带 `Authorization`；消费的读端点免鉴权。
-· 不接 provider 写面：只 GET 读端点，不调任何写接口。
-· 不本地判数据对错：直接渲染服务端给的 `name` / `label` / `role`，不在小程序里校验格数或补格。
+· 不写：不写、不改范畴；范畴维护在 studio（[studio 交互设计](studio.md)）。
+· 不做登录：不接登录、不取用户信息、不带 `Authorization`；消费的读端点免鉴权。
+· 不做小程序：lite 只以网页站形态发布，不再维护任何小程序端。
+· 不直连 FC：不把 provider 的 FC 直连地址（`fcapp.run`）写进页面，一律走标准 API 网关。
+· 不本地判数据对错：直接渲染服务端给的 `name` / `label` / `role`，不在页面里校验格数或补格；不内置 18 格数据当兜底。
 · 不新增服务端接口、不改网关路由（路由登记表在范畴仓，改本仓不会让路由出现在网关）。
 
 —
 
 8. 文档分工
 
-· 接口列表、字段表、错误码与示例：[api-references/lite.md](../api-references/lite.md)。
-· 包内说明与上架步骤：[src/lite/README.md](../../src/lite/README.md)；版本记录：[src/lite/CHANGELOG.md](../../src/lite/CHANGELOG.md)。
+· 接口端点、字段表、错误态与示例：[api-references/lite.md](../api-references/lite.md)。
+· 包内说明与开发命令：[src/lite/README.md](../../src/lite/README.md)；版本记录：[src/lite/CHANGELOG.md](../../src/lite/CHANGELOG.md)；版本规划：[src/lite/ROADMAP.md](../../src/lite/ROADMAP.md)。
+· 站点资源与证书说明：[manifests/terraform/lite.tf](../../manifests/terraform/lite.tf)、[manifests/terraform/README.md](../../manifests/terraform/README.md)。
+· 发布流水线：[.github/workflows/deploy-lite.yml](../../.github/workflows/deploy-lite.yml)。
 · 端位表与发布口径：仓根 `README.md`、`CONTRIBUTING.md`；目录结构：`docs/dev-guide/index.md`。
+
+历史：lite 曾以 Taro 微信小程序形式存在（旧版数据内置、需配微信合法域名与 AppID），现已重建为网页版只读站，上述旧口径不再适用。
