@@ -24,7 +24,7 @@ describe('量潮元云产品站', () => {
     renderPage()
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      '记忆会断，标准不会。',
+      '把判断写进结构，让事实可以验证。',
     )
     expect(
       screen.getByRole('link', { name: new RegExp(hero.cta) }),
@@ -40,14 +40,14 @@ describe('量潮元云产品站', () => {
     })
   })
 
-  it('现状照实标：尚未实现与暂缓不被写成已上线', () => {
+  it('现状照实标：已上线与草案分开写', () => {
     renderPage()
 
     statuses.forEach((item) => {
       expect(screen.getByRole('heading', { name: item.title })).toBeInTheDocument()
     })
-    expect(screen.getByText('只有方案，尚未实现')).toBeInTheDocument()
-    expect(screen.getByText('暂缓')).toBeInTheDocument()
+    expect(screen.getByText('草案，尚未实现')).toBeInTheDocument()
+    expect(screen.getAllByText('已上线').length).toBeGreaterThan(0)
     expect(screen.getByText('设计定稿，未开工')).toBeInTheDocument()
     expect(screen.getByText('已实现并发布')).toBeInTheDocument()
   })
@@ -89,7 +89,7 @@ describe('量潮元云产品站', () => {
     renderPage('/nope')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      '记忆会断，标准不会。',
+      '把判断写进结构，让事实可以验证。',
     )
   })
 })

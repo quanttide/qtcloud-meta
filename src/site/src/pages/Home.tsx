@@ -39,7 +39,7 @@ function Home() {
         <div className="section-head">
           <div>
             <div className="section-label">WHY</div>
-            <h2>资料放在一起，对不上的地方越来越多</h2>
+            <h2>概率化智能写得快，对不上的地方也攒得快</h2>
           </div>
           <p>写资料的 AI 没有连续的记忆，标准得由人提前立下来。</p>
         </div>
@@ -58,7 +58,7 @@ function Home() {
         <div className="section-head">
           <div>
             <div className="section-label">WHAT IT DOES</div>
-            <h2>概念对没对上，字段写没写对</h2>
+            <h2>形式化智能做另一半：把判断写进结构</h2>
           </div>
           <p>三条命令、三份报告；只出事实，判断由拿报告的一侧做。</p>
         </div>
@@ -112,7 +112,7 @@ function Home() {
         <div className="section-head">
           <div>
             <div className="section-label">SURFACES</div>
-            <h2>命令行 / 小程序 / 工作台</h2>
+            <h2>命令行 / 网页版 / 工作台</h2>
           </div>
           <p>展示在 lite，维护在 studio，检查在 cli——读写分工，互不越界。</p>
         </div>

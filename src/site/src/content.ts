@@ -1,20 +1,22 @@
 /**
- * 量潮元云产品站的唯一内容源。
- * 所有事实取自本仓文档，改动前先改文档：
- * - README.md（定位、端位导航）
- * - docs/index.md（三层极简架构与现状）
- * - docs/user-guide/index.md、docs/dev-guide/studio.md（工作台与写入流程）
- * - src/cli/README.md、src/cli/docs/index.md、src/cli/docs/intro/index.md、
- *   src/cli/docs/user-guide/index.md（命令与用法）
- * - src/lite/README.md（网页版只读展示）
+ * 量潮元云产品站的唯一内容源。主题：形式化智能。
+ * 所有事实取自本仓与本域文档，改动前先改文档：
+ * - docs/index.md（现行方案：主数据与配套本体）
+ * - docs/user-guide/index.md（事实基础视角：可信、读取、边界）
+ * - docs/dev-guide/provider.md、docs/api-references/provider.md（主数据与本体整合规格｜草案）
+ * - src/cli/README.md、src/cli/docs/index.md（命令与用法）
+ * - src/lite/README.md、docs/api-references/lite.md（网页版只读展示）
+ * - 主题语句出处：quanttide-meta 案例集 docs/essay/metaphysics/index.md 结论一节
+ *   （「结构能力是智能的瓶颈，而不是拟合能力」；「知道自己局限、能反思自身结构的系统，
+ *   才是真正的形式化智能」）
  */
 
 export const hero = {
-  eyebrow: 'METACOGNITION CLOUD',
-  titleLead: '记忆会断，',
-  titleAccent: '标准不会。',
-  sub: '量潮元云 · 系统的元认知工具',
-  lead: '写资料的 AI 没有连续的记忆，写下的资料容易概念不一致。量潮元云把「什么算一致」立成概念体系——范式、范畴、属性，每个概念带着机器可查的判法；再用命令行拿它照系统写下的资料。',
+  eyebrow: 'FORMALIZED INTELLIGENCE',
+  titleLead: '把判断写进结构，',
+  titleAccent: '让事实可以验证。',
+  sub: '量潮元云 · 形式化智能的事实基础',
+  lead: '大模型是概率化的智能：写得快，但同一个东西在几处叫法不同、口径不同。形式化智能做的是另一半——把「什么算一致」写成结构（本体、主数据、规则写死），同一份资料跑一百次结果一样；判断由读报告的人做。',
   cta: '查看仓库与文档',
   ctaNote: '安装命令',
 }
@@ -26,20 +28,20 @@ export interface Pain {
 
 export const pains: Pain[] = [
   {
-    title: '昨天定过的名字，今天不记得',
-    note: 'AI 帮你写资料，写完就忘——每次对话都是重新开始，昨天定过的名字、写法，它不记得。',
+    title: 'AI 写得越快，质量越兜不住',
+    note: '快速产生的 AI 产出冲垮了原来的质量控制——每次对话都重新开始，昨天定过的名字、写法它不记得。',
+  },
+  {
+    title: '智能体没有事实基础，只能猜',
+    note: '事实散在多处、各处版本不同：看不懂（同一含义多个名字）、看不全（读不到一份权威事实）、看不准（把未处理或已被拒的对象当成事实）。',
   },
   {
     title: '同一个东西，两个名字',
-    note: '资料要长期放在一起：同一个东西在两篇文档里两个名字，同一个字段在两份表里两种写法。',
+    note: '同一实体在两份表里两个口径，同一字段在两处两种写法——越攒越多，越难统一。',
   },
   {
-    title: '越攒越多，越难统一',
-    note: '资料攒得越多，这种对不上的地方越多，回头想统一就越难。',
-  },
-  {
-    title: '一次找出 39 处对不上',
-    note: '拿它检查我们自己的表，一次找出 39 处对不上——这不是形容词，是实跑的结果。',
+    title: '说不清凭什么可信',
+    note: '一条数据凭什么算权威？没有准入层就没人能回答：它按什么规则进来、来自哪里、被谁拒过。',
   },
 ]
 
@@ -52,34 +54,34 @@ export interface Capability {
 
 export const capabilities: Capability[] = [
   {
-    tag: 'paradigm within',
-    title: '范式内：这份本体立得住吗',
-    note: '本体表装进范式做数学校验：对象、关系、公理逐项检查，报告先交代表从哪读的，再列出装进来的对象与校验结论。',
-    source: 'src/cli/docs/user-guide/index.md',
+    tag: '本体 · 语义面',
+    title: '本体定结构与约束',
+    note: '一份本体文件同时承载实体概念、识别规则与属性约束；处理函数只读它，识别与校验读同一份——语义只有一个来源。',
+    source: 'docs/dev-guide/provider.md',
   },
   {
-    tag: 'paradigm between',
-    title: '范式间：两边的说法翻得通吗',
-    note: '查范式间映射表，把断言从一个范式翻译到另一个；缺规则不算错误——报告会点名该补哪个文件，补完再跑就接上。',
-    source: 'src/cli/docs/index.md、src/cli/README.md',
+    tag: '主数据 · 事实面',
+    title: '主数据存权威事实',
+    note: '黄金记录是权威事实，MDM_ID 是稳定符号锚点，映射把外部符号对齐进来，倒排索引按识别字段查锚点，隔离区收住被拒的对象。',
+    source: 'docs/user-guide/index.md',
   },
   {
-    tag: 'property calibrate',
-    title: '属性校准：字段写对了吗',
-    note: '九条标准属性（OpenAPI 风格：type／format／pattern／enum），逐字段核；不合的逐条列出，标准没收的进待收录清单。',
-    source: 'src/cli/README.md、src/cli/docs/intro/index.md',
+    tag: '六道关口',
+    title: '只有过关的才成为事实',
+    note: '校验、识别、合并、隔离、幂等、溯源：六道都可检查，全部落在对象与本体上，不落在人的印象里。',
+    source: 'docs/user-guide/index.md、docs/dev-guide/provider.md',
   },
   {
     tag: 'LOCAL · DETERMINISTIC',
     title: '规则写死，不调模型',
-    note: '它不是又一个 AI——规则全写死在程序里，同一份资料跑一百次，结果一样。两面都只读表、只出报告，判断由读报告的人做。',
-    source: 'src/cli/docs/intro/index.md、src/cli/docs/index.md',
+    note: '它不是又一个 AI——规则全写死在程序里，同一份资料跑一百次结果一样。只读、只出报告，裁决由读报告的人做。',
+    source: 'src/cli/docs/index.md',
   },
   {
-    tag: 'L1 · L2 · L3',
-    title: '三层极简架构',
-    note: '主数据存事实，本体定结构，范式管共存，LLM 做抽取，人类做确认。一台机器、一个 SQLite 文件，跑通完整链路。',
-    source: 'docs/index.md',
+    tag: '报告 · 已上线',
+    title: '命令行出三份报告',
+    note: '范式内查本体立不立得住，范式间查两边说法翻不翻得通，属性校准查字段写没写对——都只读本地表、只出报告。',
+    source: 'src/cli/README.md、src/cli/docs/user-guide/index.md',
   },
 ]
 
@@ -93,17 +95,17 @@ export const tiers: Tier[] = [
   {
     level: 'L3',
     name: '范式层',
-    note: '管理不同方法论的本体如何共存、映射与切换：每个范式声明自己的本体承诺，范式之间靠函子映射翻译，翻译不了的记入冲突，交人类裁决。',
+    note: '管理不同方法论的本体如何共存、映射与切换；已上线的是命令行侧的三条分析命令（范式内、范式间、属性校准），与主数据线并行，不新增服务端接口。',
   },
   {
     level: 'L2',
-    name: '本体层',
-    note: '定义「世界由什么构成」——实体、属性、关系，用 Turtle/OWL 文件描述，用 SHACL 定义校验规则，本体变更与数据写入时自动检查。',
+    name: '配套本体',
+    note: '定义事实按什么语义成立——实体概念、识别规则、属性约束；本期只解析固定客户本体子集，本体文件人工维护、处理函数只读。',
   },
   {
     level: 'L1',
     name: '主数据层',
-    note: '存实际数据实例，每条记录有状态、版本、来源与审批人，可追溯、可审批、可版本化，本地用 SQLite 单文件。写入流程暂缓，仅保留表结构定义。',
+    note: '存权威事实：黄金记录、源 ID 映射、倒排索引、计数器与投递区、隔离区，全部是对象存储里的对象——文件即存储，不引入数据库与查询接口。',
   },
 ]
 
@@ -117,27 +119,27 @@ export interface StatusItem {
 export const statuses: StatusItem[] = [
   {
     state: 'done',
+    label: '已上线',
+    title: '服务端骨架与标准范畴读面',
+    note: 'provider 已发布 0.1.0-alpha.3：/healthz、/version、/me（身份回查），以及标准范畴只读端点 /categories 与 /categories/{name}，经 https://api.quanttide.com/qtcloud-meta 暴露。',
+  },
+  {
+    state: 'done',
     label: '已实现并发布',
-    title: '范式分析与属性校准',
-    note: '范式内（within）、范式间（between）与属性校准（calibrate）已实现，CLI 发布到 crates.io 0.1.0-alpha.4。现有命令不写任何东西。',
+    title: '命令行与网页版只读站',
+    note: '命令行三条报告发到 crates.io 0.1.0-alpha.4；lite 已是网页版只读站 https://lite.meta.cloud.quanttide.com，数据从 /categories 接口读。',
   },
   {
     state: 'plan',
-    label: '只有方案，尚未实现',
-    title: '本体写入（L2）',
-    note: '流程已定：非结构化输入 → LLM 抽取 → 对齐本体 → 本体变更（待审批）→ 人类确认 → 写入本体文件。录入命令还没做，人类确认是 LLM 知识库与三层之间的唯一关卡。',
-  },
-  {
-    state: 'deferred',
-    label: '暂缓',
-    title: '主数据写入（L1）',
-    note: 'L1 仅保留表结构定义（实体实例、关系与变更请求），写入流程暂缓。',
+    label: '草案，尚未实现',
+    title: '主数据 + 配套本体 MVP',
+    note: '单一主数据域（客户）：ontology/customer.yaml、golden、mapping、counter、inbox、quarantine 全部落对象存储；单消费者串行、幂等可重试，异常进隔离区等人工处理。',
   },
   {
     state: 'design',
     label: '设计定稿，未开工',
-    title: '工作台 studio',
-    note: '三栏骨架（NavigationRail → 清单面板 → 详情区）、侧边导航壳与范畴维护页已定稿：写口只有范畴机读表，报告只读，gallery 正本不代改。',
+    title: '只读工作台 studio',
+    note: '三页只读观测面：概览、实例、本体——都基于文件级读面，不新增服务端接口，不做写操作。',
   },
 ]
 
@@ -154,7 +156,7 @@ export const surfaces: Surface[] = [
     name: 'cli',
     kind: '命令行 · Rust',
     state: '已实现',
-    note: '系统的元认知工具的执行面：三条命令出三份报告——范式内、范式间、属性校准。只读表、只出报告。',
+    note: '形式化智能的执行面：三条命令出三份报告——范式内、范式间、属性校准。只读表、只出报告。',
     href: 'https://github.com/quanttide/qtcloud-meta/tree/main/src/cli',
   },
   {
@@ -168,7 +170,7 @@ export const surfaces: Surface[] = [
     name: 'studio',
     kind: '工作台 · Flutter 桌面 + Web',
     state: '规划中',
-    note: '侧边导航壳按名词分区（范式 / 范畴 / 属性，设置沉底），范畴维护页是唯一写口，保存写回范畴机读表；不带判法，规则全在 CLI。',
+    note: '只读观测面三页：概览、实例、本体；写操作一律回投递与处理流程，工作台不做操作台。',
     href: 'https://github.com/quanttide/qtcloud-meta/tree/main/src/studio',
   },
 ]
