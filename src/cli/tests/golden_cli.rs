@@ -25,13 +25,14 @@ fn write(dir: &Path, name: &str, content: &str) -> PathBuf {
 
 fn compliant() -> serde_json::Value {
     serde_json::json!({
-        "mdm_id": "MDM-C-000123",
-        "credit_code": "91310000MA1KXXXX",
-        "name": "某某科技有限公司",
-        "cust_type": "企业",
-        "phone": "13800000000",
+        "mdm_id": "MDM-F-000001",
+        "name": "Report",
+        "label": "报告",
+        "grid": "statement",
+        "row": "过去",
+        "col": "事件类",
         "sources": [
-            {"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}
+            {"sys": "gallery", "id": "Report", "synced_at": "2026-12-24T10:00:00Z"}
         ],
         "updated_at": "2026-12-24T10:00:00Z"
     })
@@ -44,7 +45,7 @@ fn run(args: &[&str]) -> Output {
 #[test]
 fn 合规黄金记录校验退出码为零且json含结果() {
     let dir = temp_dir("ok");
-    let path = write(&dir, "MDM-C-000123.json", &compliant().to_string());
+    let path = write(&dir, "MDM-F-000001.json", &compliant().to_string());
     let path_arg = path.to_str().expect("路径应为 UTF-8");
     let output = run(&["golden", "validate", path_arg, "--format", "json"]);
     let _ = std::fs::remove_dir_all(&dir);
@@ -53,17 +54,36 @@ fn 合规黄金记录校验退出码为零且json含结果() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("\"golden\""), "{stdout}");
     assert!(stdout.contains("\"valid\": true"), "{stdout}");
-    assert!(stdout.contains("MDM-C-000123"), "{stdout}");
+    assert!(stdout.contains("MDM-F-000001"), "{stdout}");
+}
+
+#[test]
+fn 范畴黄金记录示例全部合规() {
+    let output = run(&[
+        "golden",
+        "validate",
+        "examples/golden/category.json",
+        "--format",
+        "json",
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "示例应退出 0");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("\"count\": 5"), "{stdout}");
+    assert!(stdout.contains("\"passed\": 5"), "{stdout}");
+    assert!(stdout.contains("\"failed\": 0"), "{stdout}");
+    assert!(stdout.contains("MDM-F-000001"), "{stdout}");
+    assert!(stdout.contains("MDM-F-000005"), "{stdout}");
 }
 
 #[test]
 fn 不合规黄金记录逐条报出且strict转非零() {
     let dir = temp_dir("bad");
     let bad = serde_json::json!({
-        "mdm_id": "MDM-C-123",
-        "credit_code": "91310000MA1KXXXX",
-        "cust_type": "政府",
-        "phone": "12345",
+        "mdm_id": "MDM-F-123",
+        "name": "Report",
+        "label": "报告",
+        "grid": "ungridded",
         "sources": []
     });
     let path = write(&dir, "bad.json", &bad.to_string());
@@ -73,10 +93,9 @@ fn 不合规黄金记录逐条报出且strict转非零() {
     assert_eq!(output.status.code(), Some(0), "不加 --strict 时退出 0");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("[mdm_id] mdm_id"), "{stdout}");
-    assert!(stdout.contains("MDM-C-{6位数字}"), "{stdout}");
-    assert!(stdout.contains("[required] name"), "{stdout}");
-    assert!(stdout.contains("[enum] cust_type"), "{stdout}");
-    assert!(stdout.contains("[pattern] phone"), "{stdout}");
+    assert!(stdout.contains("MDM-<1–2位大写字母>-{6位数字}"), "{stdout}");
+    assert!(stdout.contains("[constraint] role"), "{stdout}");
+    assert!(stdout.contains("grid=ungridded 时 role 必填"), "{stdout}");
     assert!(stdout.contains("[required] sources"), "{stdout}");
 
     let strict = run(&["golden", "validate", path_arg, "--strict"]);
@@ -93,19 +112,23 @@ fn 不合规黄金记录逐条报出且strict转非零() {
 fn ontology参数可换本体() {
     let dir = temp_dir("ontology");
     let golden_path = write(&dir, "ok.json", &compliant().to_string());
-    let custom = r#"entity: 客户
+    let custom = r#"slug: category
+id_prefix: MDM-F-
+entity: 范畴
 identity:
-  by: credit_code
+  by: name
   on_conflict: quarantine
 attributes:
-  credit_code: {type: string, required: true, unique: true}
-  name:         {type: string, required: true}
-  cust_type:    {type: enum, values: [企业, 个人]}
-  phone:        {type: string, pattern: "^1[0-9]{10}$"}
-  email:        {type: string, required: true}
+  name:  {type: string, required: true, unique: true}
+  label: {type: string, required: true}
+  grid:  {type: enum, values: [statement, procedural, ungridded]}
+  row:   {type: string}
+  col:   {type: string}
+  role:  {type: string}
+  code:  {type: string, required: true}
 constraints:
-  - "cust_type=企业 时 credit_code 必填"
-  - "name 不可为空"
+  - "grid=ungridded 时 role 必填"
+  - "label 不可为空"
 "#;
     let ontology_path = write(&dir, "custom.yaml", custom);
     let golden_arg = golden_path.to_str().expect("路径应为 UTF-8");
@@ -121,17 +144,14 @@ constraints:
     assert_eq!(custom_run.status.code(), Some(0), "不加 strict 时退出 0");
     let custom_stdout = String::from_utf8_lossy(&custom_run.stdout);
     assert!(custom_stdout.contains("不合规"), "{custom_stdout}");
-    assert!(
-        custom_stdout.contains("[required] email"),
-        "{custom_stdout}"
-    );
+    assert!(custom_stdout.contains("[required] code"), "{custom_stdout}");
 }
 
 #[test]
 fn 目录与数组拆开逐条校验() {
     let dir = temp_dir("dir");
     let mut second = compliant();
-    second["mdm_id"] = serde_json::json!("MDM-C-000124");
+    second["mdm_id"] = serde_json::json!("MDM-F-000002");
     second["sources"] = serde_json::json!([]);
     std::fs::write(
         dir.join("batch.json"),

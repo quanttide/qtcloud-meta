@@ -309,8 +309,16 @@ fn render_ontology(report: &Report) -> String {
             };
             out.push_str(&format!("\n### {}：{status}\n", validation.file));
             out.push_str(&format!(
+                "- slug：{}\n",
+                validation.slug.as_deref().unwrap_or("（未解析到）")
+            ));
+            out.push_str(&format!(
                 "- 实体：{}\n",
                 validation.entity.as_deref().unwrap_or("（未解析到）")
+            ));
+            out.push_str(&format!(
+                "- id_prefix：{}\n",
+                validation.id_prefix.as_deref().unwrap_or("（未解析到）")
             ));
             let (by, on_conflict) = match &validation.identity {
                 Some(identity) => (

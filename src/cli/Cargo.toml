@@ -1,6 +1,6 @@
 [package]
 name = "qtcloud-meta-cli"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 edition = "2024"
 description = "量潮元数据命令行：把本体装进范式做结构分析，出范式内、范式间、属性校准与本体校验四份报告，外加黄金记录校验、黄金记录提交、本体写入与账号查询"
 license = "CC-BY-4.0"

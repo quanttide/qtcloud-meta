@@ -62,12 +62,12 @@ properties:
     status: confirmed
     type: string
     description: 一段话说清它是什么，管到哪，收什么不收什么。
-  # 本体子集字段（provider 规格第 4 节的 ontology/customer.yaml 口径）
+  # 本体子集字段（provider 规格第 4 节的 ontology/category.yaml 口径）
   - name: entity
     category: ontology
     status: confirmed
     type: string
-    description: 本体描述的实体，本期固定为「客户」。
+    description: 本体描述的实体名（必填非空字符串，不再硬编码）；自举本体为「范畴」。
   - name: identity
     category: ontology
     status: confirmed
@@ -118,5 +118,5 @@ properties:
     category: ontology
     status: confirmed
     type: array
-    description: 约束白名单，本期仅识别两条。
+    description: 约束列表，按通用语法解析：<属性> 不可为空 与 <enum属性>=<取值> 时 <属性> 必填。
 

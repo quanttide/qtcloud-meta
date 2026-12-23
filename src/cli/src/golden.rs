@@ -5,14 +5,14 @@
 //! 校验与合并由服务端处理）。校验口径对齐 provider 规格
 //! 第 5.2 节的黄金记录形状与第 4 节的本体子集：
 //!
-//! - `mdm_id` 必填，形如 `MDM-C-{6位数字}`；
+//! - `mdm_id` 必填，形如 `MDM-<1–2位大写字母>-{6位数字}`；
 //! - 属性字段与 `mdm_id` / `sources` / `updated_at` 同层，按本体核必填、类型
-//!   （`string` / `enum`）、枚举取值、`pattern` 与两条白名单约束；
+//!   （`string` / `enum` / `list`，list 须为非空字符串数组）、枚举取值、`pattern` 与通用约束；
 //! - `sources[]` 必填非空，每项 `sys` / `id` 必填且只允许 `[A-Za-z0-9_-]+`，
 //!   `synced_at` 必填且为 RFC3339 形；
 //! - `updated_at` 必填且为 RFC3339 形。
 //!
-//! 本体来源：默认 `examples/ontology/customer.yaml`（当前目录向上找文件，找不到
+//! 本体来源：默认 `examples/ontology/category.yaml`（当前目录向上找文件，找不到
 //! 回落内建快照，与现有装载机制同口径），可用 `--ontology <本体.yaml>` 指定。
 //! 报告走 [`crate::paradigm::common::Report`]，结果挂在 `results.golden`；
 //! `--strict` 与 `ontology validate` 同口径：有不合规即非零退出。
@@ -28,18 +28,15 @@ use serde_json::Value;
 use crate::paradigm::common::{
     Report, Results, Step, StepStatus, find_table_file, render_json, render_markdown,
 };
-use crate::paradigm::ontology::{self, OntologyValidation, Violation};
+use crate::paradigm::ontology::{self, ConstraintRule, OntologyValidation, Violation};
 
-/// 默认本体文件：仓库内 `examples/ontology/customer.yaml` 正本。
+/// 默认本体文件：仓库内 `examples/ontology/category.yaml` 正本。
 const DEFAULT_ONTOLOGY_SUBDIR: &str = "examples/ontology";
-const DEFAULT_ONTOLOGY_FILE: &str = "customer.yaml";
+const DEFAULT_ONTOLOGY_FILE: &str = "category.yaml";
 
-/// 内建快照：装完的二进制在仓库外运行时回落用。
-const BUILTIN_ONTOLOGY: &str = include_str!("../examples/ontology/customer.yaml");
-
-/// 两条白名单约束的规范原文。
-const CONSTRAINT_ENTERPRISE_CREDIT_CODE: &str = "cust_type=企业 时 credit_code 必填";
-const CONSTRAINT_NAME_NOT_EMPTY: &str = "name 不可为空";
+/// mdm_id 形状：`MDM-<1–2位大写字母>-<6位数字>`。
+static MDM_ID_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^MDM-[A-Z]{1,2}-\d{6}$").expect("mdm_id 正则应能编译"));
 
 /// RFC3339 形状：日期 T 时间，带小数秒可选，时区 Z 或 ±HH:MM。
 static RFC3339_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -60,13 +57,20 @@ pub struct AttributeRule {
     pub values: Option<Vec<String>>,
 }
 
+/// 一条约束：原文加解析出的规则。
+#[derive(Debug, Clone)]
+pub struct GoldenConstraint {
+    pub text: String,
+    pub rule: ConstraintRule,
+}
+
 /// 一份本体的黄金记录校验规则。
 #[derive(Debug, Clone)]
 pub struct GoldenRules {
     pub entity: String,
     pub identity_by: String,
     pub attributes: Vec<AttributeRule>,
-    pub constraints: Vec<String>,
+    pub constraints: Vec<GoldenConstraint>,
 }
 
 /// 把已通过 `ontology validate` 的校验结果转成黄金记录校验规则。
@@ -94,15 +98,24 @@ pub fn rules_from_ontology(checked: &OntologyValidation) -> Result<GoldenRules, 
             values: attr.values.clone(),
         });
     }
+    let mut constraints = Vec::with_capacity(checked.constraints.len());
+    for text in &checked.constraints {
+        let rule = ontology::parse_constraint(text)
+            .map_err(|error| format!("本体约束解析失败：{error}"))?;
+        constraints.push(GoldenConstraint {
+            text: text.clone(),
+            rule,
+        });
+    }
     Ok(GoldenRules {
         entity: checked.entity.clone().unwrap_or_default(),
         identity_by,
         attributes,
-        constraints: checked.constraints.clone(),
+        constraints,
     })
 }
 
-/// 装载本体：显式路径优先；否则向上找 `examples/ontology/customer.yaml`，
+/// 装载本体：显式路径优先；否则向上找 `examples/ontology/category.yaml`，
 /// 找不到回落内建快照。先按本体子集规则自检，不合规直接报错。
 pub fn load_ontology(explicit: Option<&Path>) -> Result<(GoldenRules, String), String> {
     let (text, source) = match explicit {
@@ -118,8 +131,11 @@ pub fn load_ontology(explicit: Option<&Path>) -> Result<(GoldenRules, String), S
                 (text, path.display().to_string())
             }
             None => (
-                BUILTIN_ONTOLOGY.to_string(),
-                "内置快照（当前目录向上未找到 examples/ontology/customer.yaml）".to_string(),
+                ontology::builtin_ontology("category")
+                    .expect("内建 category 本体应在")
+                    .text
+                    .to_string(),
+                "内置快照（当前目录向上未找到 examples/ontology/category.yaml）".to_string(),
             ),
         },
     };
@@ -176,10 +192,7 @@ fn is_safe_id(s: &str) -> bool {
 }
 
 fn is_mdm_id(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("MDM-C-") else {
-        return false;
-    };
-    rest.len() == 6 && rest.chars().all(|c| c.is_ascii_digit())
+    MDM_ID_RE.is_match(s)
 }
 
 fn is_rfc3339(s: &str) -> bool {
@@ -209,11 +222,13 @@ fn string_field<'a>(obj: &'a serde_json::Map<String, Value>, name: &str) -> &'a 
     obj.get(name).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn required_reason(name: &str) -> String {
-    if name == "name" {
-        CONSTRAINT_NAME_NOT_EMPTY.to_string()
-    } else {
-        format!("{name} 必填")
+/// 值是否算「空」：缺失、null、空白字符串或空数组。
+fn is_empty_value(obj: &serde_json::Map<String, Value>, name: &str) -> bool {
+    match obj.get(name) {
+        None | Some(Value::Null) => true,
+        Some(Value::String(text)) => text.trim().is_empty(),
+        Some(Value::Array(items)) => items.is_empty(),
+        Some(_) => false,
     }
 }
 
@@ -244,7 +259,7 @@ fn read_required_string(
     }
 }
 
-/// 按本体校验属性字段与两条白名单约束、识别字段。
+/// 按本体校验属性字段与通用约束、识别字段。
 fn validate_attributes(
     obj: &serde_json::Map<String, Value>,
     rules: &GoldenRules,
@@ -260,11 +275,58 @@ fn validate_attributes(
                         violations,
                         "required",
                         &attr.name,
-                        required_reason(&attr.name),
+                        format!("{} 必填", attr.name),
                     );
                     reported.insert(attr.name.clone());
                 }
             }
+            Some(value) if attr.typ == "list" => match value {
+                Value::Array(items) => {
+                    if items.is_empty() && attr.required {
+                        push(
+                            violations,
+                            "required",
+                            &attr.name,
+                            format!("{} 必填", attr.name),
+                        );
+                        reported.insert(attr.name.clone());
+                    }
+                    for (index, item) in items.iter().enumerate() {
+                        match item {
+                            Value::String(text) if !text.trim().is_empty() => {}
+                            Value::String(_) => push(
+                                violations,
+                                "type",
+                                &attr.name,
+                                format!("{}[{index}] 元素不能为空", attr.name),
+                            ),
+                            other => push(
+                                violations,
+                                "type",
+                                &attr.name,
+                                format!(
+                                    "{}[{index}] 必须是字符串，实为{}",
+                                    attr.name,
+                                    json_kind(other)
+                                ),
+                            ),
+                        }
+                    }
+                }
+                other => {
+                    push(
+                        violations,
+                        "type",
+                        &attr.name,
+                        format!(
+                            "{} 类型应为 list（字符串数组），实为{}",
+                            attr.name,
+                            json_kind(other)
+                        ),
+                    );
+                    reported.insert(attr.name.clone());
+                }
+            },
             Some(Value::String(text)) => {
                 if text.trim().is_empty() {
                     if attr.required {
@@ -272,7 +334,7 @@ fn validate_attributes(
                             violations,
                             "required",
                             &attr.name,
-                            required_reason(&attr.name),
+                            format!("{} 必填", attr.name),
                         );
                         reported.insert(attr.name.clone());
                     }
@@ -318,20 +380,24 @@ fn validate_attributes(
     }
 
     for constraint in &rules.constraints {
-        match constraint.as_str() {
-            CONSTRAINT_ENTERPRISE_CREDIT_CODE
-                if string_field(obj, "cust_type") == "企业"
-                    && string_field(obj, "credit_code").trim().is_empty()
-                    && !reported.contains("credit_code") =>
-            {
-                push(violations, "constraint", "credit_code", constraint.clone());
+        match &constraint.rule {
+            ConstraintRule::NotEmpty { attr } => {
+                if is_empty_value(obj, attr) && !reported.contains(attr.as_str()) {
+                    push(violations, "constraint", attr, constraint.text.clone());
+                }
             }
-            CONSTRAINT_NAME_NOT_EMPTY
-                if string_field(obj, "name").trim().is_empty() && !reported.contains("name") =>
-            {
-                push(violations, "constraint", "name", constraint.clone());
+            ConstraintRule::RequiredWhen {
+                when_attr,
+                when_value,
+                attr,
+            } => {
+                if string_field(obj, when_attr) == when_value.as_str()
+                    && is_empty_value(obj, attr)
+                    && !reported.contains(attr.as_str())
+                {
+                    push(violations, "constraint", attr, constraint.text.clone());
+                }
             }
-            _ => {}
         }
     }
 
@@ -426,7 +492,7 @@ fn validate_mdm_id(
                 violations,
                 "mdm_id",
                 "mdm_id",
-                format!("mdm_id 应形如 MDM-C-{{6位数字}}，实为「{text}」"),
+                format!("mdm_id 应形如 MDM-<1–2位大写字母>-{{6位数字}}，实为「{text}」"),
             );
             None
         }
@@ -465,7 +531,13 @@ pub fn validate_value(label: String, value: &Value, rules: &GoldenRules) -> Gold
 
     mdm_id = validate_mdm_id(obj, &mut violations);
     validate_attributes(obj, rules, &mut violations);
-    validate_sources(obj, &mut violations);
+    let sources_is_list = rules
+        .attributes
+        .iter()
+        .any(|attr| attr.name == "sources" && attr.typ == "list");
+    if !sources_is_list {
+        validate_sources(obj, &mut violations);
+    }
 
     if let Some(updated_at) = read_required_string(obj, "updated_at", "updated_at", &mut violations)
         && !is_rfc3339(&updated_at)
@@ -620,7 +692,7 @@ pub fn build_report(
                 name: "校验".to_string(),
                 status: StepStatus::Done,
                 note: Some(
-                    "逐条核 mdm_id、本体属性（required/type/enum/pattern/白名单约束）、sources[] 与 updated_at"
+                    "逐条核 mdm_id、本体属性（required/type/enum/pattern/通用约束）、sources[] 与 updated_at"
                         .to_string(),
                 ),
             },
@@ -693,10 +765,10 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const SAMPLE: &str = include_str!("../examples/ontology/customer.yaml");
+    const SAMPLE: &str = include_str!("../examples/ontology/category.yaml");
 
     fn sample_rules() -> GoldenRules {
-        let checked = ontology::validate_text("customer.yaml", SAMPLE).expect("应能解析样例本体");
+        let checked = ontology::validate_text("category.yaml", SAMPLE).expect("应能解析样例本体");
         assert!(checked.valid, "样例本体应合规：{:?}", checked.violations);
         rules_from_ontology(&checked).expect("应能转成规则")
     }
@@ -707,13 +779,14 @@ mod tests {
 
     fn compliant() -> Value {
         json!({
-            "mdm_id": "MDM-C-000123",
-            "credit_code": "91310000MA1KXXXX",
-            "name": "某某科技有限公司",
-            "cust_type": "企业",
-            "phone": "13800000000",
+            "mdm_id": "MDM-F-000001",
+            "name": "Report",
+            "label": "报告",
+            "grid": "statement",
+            "row": "过去",
+            "col": "事件类",
             "sources": [
-                {"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}
+                {"sys": "gallery", "id": "Report", "synced_at": "2026-12-24T10:00:00Z"}
             ],
             "updated_at": "2026-12-24T10:00:00Z"
         })
@@ -725,11 +798,11 @@ mod tests {
         let validation = validate_golden(compliant());
         assert!(validation.valid, "{:?}", validation.violations);
         assert!(validation.violations.is_empty());
-        assert_eq!(validation.mdm_id.as_deref(), Some("MDM-C-000123"));
+        assert_eq!(validation.mdm_id.as_deref(), Some("MDM-F-000001"));
 
         let report = build_report(
             "demo.json".to_string(),
-            "examples/ontology/customer.yaml".to_string(),
+            "examples/ontology/category.yaml".to_string(),
             vec![validation],
         );
         let golden = report.results.golden.as_ref().expect("黄金记录维在");
@@ -739,14 +812,20 @@ mod tests {
         let markdown = render_markdown(&report);
         assert!(markdown.contains("黄金记录校验报告"));
         assert!(markdown.contains("1 条黄金记录全部合规"));
-        assert!(markdown.contains("mdm_id：MDM-C-000123"));
+        assert!(markdown.contains("mdm_id：MDM-F-000001"));
     }
 
-    /// mdm_id 缺失或格式不对都报得出。
+    /// mdm_id 前缀 1–2 位大写字母都认，形状不对或缺失都报得出。
     #[test]
     fn mdm_id格式错与缺失报出() {
+        assert!(is_mdm_id("MDM-F-000001"));
+        assert!(is_mdm_id("MDM-AB-000123"));
+        assert!(!is_mdm_id("MDM-ABCD-000123"));
+        assert!(!is_mdm_id("MDM-f-000001"));
+        assert!(!is_mdm_id("MDM-F-00001"));
+
         let mut golden = compliant();
-        golden["mdm_id"] = json!("MDM-C-123");
+        golden["mdm_id"] = json!("MDM-F-123");
         let validation = validate_golden(golden);
         assert!(!validation.valid);
         let violation = validation
@@ -755,7 +834,7 @@ mod tests {
             .find(|v| v.rule == "mdm_id")
             .expect("应报 mdm_id");
         assert_eq!(violation.field, "mdm_id");
-        assert!(violation.reason.contains("MDM-C-{6位数字}"));
+        assert!(violation.reason.contains("MDM-<1–2位大写字母>-{6位数字}"));
 
         let mut missing = compliant();
         missing.as_object_mut().unwrap().remove("mdm_id");
@@ -768,66 +847,86 @@ mod tests {
         );
     }
 
-    /// 属性违本体：必填、类型、枚举、pattern、白名单约束逐条报出。
+    /// 属性违本体：必填、类型、枚举、pattern 逐条报出。
     #[test]
     fn 属性违本体逐条报出() {
-        let missing_name = validate_golden(json!({
-            "mdm_id": "MDM-C-000123",
-            "credit_code": "91310000MA1KXXXX",
-            "cust_type": "企业",
-            "sources": [{"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}],
+        let missing_label = validate_golden(json!({
+            "mdm_id": "MDM-F-000001",
+            "name": "Report",
+            "grid": "statement",
+            "row": "过去",
+            "col": "事件类",
+            "sources": [{"sys": "gallery", "id": "Report", "synced_at": "2026-12-24T10:00:00Z"}],
             "updated_at": "2026-12-24T10:00:00Z"
         }));
         assert!(
-            missing_name
+            missing_label
                 .violations
                 .iter()
-                .any(|v| v.rule == "required" && v.field == "name" && v.reason == "name 不可为空")
+                .any(|v| v.rule == "required" && v.field == "label" && v.reason == "label 必填")
         );
 
-        let bad = validate_golden(json!({
-            "mdm_id": "MDM-C-000123",
-            "credit_code": "91310000MA1KXXXX",
-            "name": "甲",
-            "cust_type": "政府",
-            "phone": "12345",
-            "sources": [{"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}],
+        let bad_enum = validate_golden(json!({
+            "mdm_id": "MDM-F-000001",
+            "name": "Report",
+            "label": "报告",
+            "grid": "misc",
+            "sources": [{"sys": "gallery", "id": "Report", "synced_at": "2026-12-24T10:00:00Z"}],
             "updated_at": "2026-12-24T10:00:00Z"
         }));
-        let rules: Vec<&str> = bad.violations.iter().map(|v| v.rule.as_str()).collect();
-        assert!(rules.contains(&"enum"), "cust_type 枚举：{rules:?}");
-        assert!(rules.contains(&"pattern"), "phone 正则：{rules:?}");
+        let rules: Vec<&str> = bad_enum
+            .violations
+            .iter()
+            .map(|v| v.rule.as_str())
+            .collect();
+        assert!(rules.contains(&"enum"), "grid 枚举：{rules:?}");
 
         let wrong_type = validate_golden(json!({
-            "mdm_id": "MDM-C-000123",
-            "credit_code": "91310000MA1KXXXX",
-            "name": "甲",
-            "phone": 12345,
-            "sources": [{"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}],
+            "mdm_id": "MDM-F-000001",
+            "name": "Report",
+            "label": "报告",
+            "grid": "statement",
+            "row": 123,
+            "sources": [{"sys": "gallery", "id": "Report", "synced_at": "2026-12-24T10:00:00Z"}],
             "updated_at": "2026-12-24T10:00:00Z"
         }));
         assert!(
             wrong_type
                 .violations
                 .iter()
-                .any(|v| v.rule == "type" && v.field == "phone")
+                .any(|v| v.rule == "type" && v.field == "row")
+        );
+
+        let mut pattern_rules = sample_rules();
+        let row_pattern = Regex::new("^[a-z]+$").expect("应能编译");
+        for attr in &mut pattern_rules.attributes {
+            if attr.name == "row" {
+                attr.pattern = Some("^[a-z]+$".to_string());
+                attr.regex = Some(row_pattern.clone());
+            }
+        }
+        let pattern_value = validate_value("demo.json".to_string(), &compliant(), &pattern_rules);
+        assert!(
+            pattern_value
+                .violations
+                .iter()
+                .any(|v| v.rule == "pattern" && v.field == "row")
         );
     }
 
-    /// 两条白名单约束与识别字段：可选属性为空时由约束拦下。
+    /// 通用约束与识别字段：可选属性为空时由约束拦下。
     #[test]
-    fn 白名单约束与识别字段报出() {
+    fn 通用约束与识别字段报出() {
         let mut rules = sample_rules();
         for attr in &mut rules.attributes {
-            if attr.name == "credit_code" || attr.name == "name" {
+            if attr.name == "role" || attr.name == "label" || attr.name == "name" {
                 attr.required = false;
             }
         }
         let mut violations = Vec::new();
         let value = json!({
-            "mdm_id": "MDM-C-000123",
-            "cust_type": "企业",
-            "phone": "13800000000"
+            "mdm_id": "MDM-F-000001",
+            "grid": "ungridded"
         });
         validate_attributes(
             value.as_object().expect("应是对象"),
@@ -843,18 +942,17 @@ mod tests {
         assert!(
             violations
                 .iter()
-                .any(|v| v.field == "credit_code"
-                    && v.reason == "cust_type=企业 时 credit_code 必填")
+                .any(|v| v.field == "role" && v.reason == "grid=ungridded 时 role 必填")
         );
         assert!(
             violations
                 .iter()
-                .any(|v| v.field == "name" && v.reason == "name 不可为空")
+                .any(|v| v.field == "label" && v.reason == "label 不可为空")
         );
         assert!(
             violations
                 .iter()
-                .any(|v| v.rule == "identity" && v.field == "credit_code")
+                .any(|v| v.rule == "identity" && v.field == "name")
         );
     }
 
@@ -883,7 +981,7 @@ mod tests {
 
         let mut bad_source = compliant();
         bad_source["sources"] = json!([
-            {"sys": "crm/../x", "id": "C 100", "synced_at": "不是时间"}
+            {"sys": "gallery/../x", "id": "C 100", "synced_at": "不是时间"}
         ]);
         let validation = validate_golden(bad_source);
         let fields: Vec<&str> = validation
@@ -896,7 +994,7 @@ mod tests {
         assert!(fields.contains(&"sources[0].synced_at"), "{fields:?}");
 
         let mut missing_sync = compliant();
-        missing_sync["sources"] = json!([{"sys": "crm", "id": "C100"}]);
+        missing_sync["sources"] = json!([{"sys": "gallery", "id": "Report"}]);
         let validation = validate_golden(missing_sync);
         assert!(
             validation
@@ -920,8 +1018,8 @@ mod tests {
     #[test]
     fn 数组展开与解析失败记不合规() {
         let rules = sample_rules();
-        let text = r#"[{"mdm_id":"MDM-C-000001","credit_code":"C1","name":"甲","sources":[{"sys":"crm","id":"1","synced_at":"2026-12-24T10:00:00Z"}],"updated_at":"2026-12-24T10:00:00Z"},
-                       {"mdm_id":"MDM-C-000002","credit_code":"C2","name":"乙","sources":[],"updated_at":"2026-12-24T10:00:00Z"}]"#;
+        let text = r#"[{"mdm_id":"MDM-F-000001","name":"Report","label":"报告","grid":"statement","row":"过去","col":"事件类","sources":[{"sys":"gallery","id":"1","synced_at":"2026-12-24T10:00:00Z"}],"updated_at":"2026-12-24T10:00:00Z"},
+                       {"mdm_id":"MDM-F-000002","name":"Journal","label":"日志","grid":"statement","row":"现在","col":"事件类","sources":[],"updated_at":"2026-12-24T10:00:00Z"}]"#;
         let validations = validate_text("many.json", text, &rules);
         assert_eq!(validations.len(), 2);
         assert!(validations[0].valid, "{:?}", validations[0].violations);
@@ -943,6 +1041,85 @@ mod tests {
         assert_eq!(broken[0].violations[0].rule, "invalid_json");
     }
 
+    /// list 属性：记录里必须是字符串数组，元素非空。
+    #[test]
+    fn list属性按字符串数组校验() {
+        let text = r#"slug: tagtest
+id_prefix: MDM-T-
+entity: 标签
+identity:
+  by: name
+  on_conflict: quarantine
+attributes:
+  name: {type: string, required: true, unique: true}
+  tags: {type: list}
+"#;
+        let checked = ontology::validate_text("tagtest.yaml", text).expect("应能解析");
+        assert!(checked.valid, "{:?}", checked.violations);
+        let rules = rules_from_ontology(&checked).expect("应能转成规则");
+
+        let good = json!({
+            "mdm_id": "MDM-T-000001",
+            "name": "示例",
+            "tags": ["a", "b"],
+            "sources": [{"sys": "gallery", "id": "1", "synced_at": "2026-12-24T10:00:00Z"}],
+            "updated_at": "2026-12-24T10:00:00Z"
+        });
+        let validation = validate_value("demo.json".to_string(), &good, &rules);
+        assert!(validation.valid, "{:?}", validation.violations);
+
+        for bad_tags in [json!("not-list"), json!(["ok", 1]), json!([""])] {
+            let bad = json!({
+                "mdm_id": "MDM-T-000001",
+                "name": "示例",
+                "tags": bad_tags,
+                "sources": [{"sys": "gallery", "id": "1", "synced_at": "2026-12-24T10:00:00Z"}],
+                "updated_at": "2026-12-24T10:00:00Z"
+            });
+            let validation = validate_value("demo.json".to_string(), &bad, &rules);
+            assert!(!validation.valid, "tags={bad_tags} 应不合规");
+            assert!(
+                validation
+                    .violations
+                    .iter()
+                    .any(|v| v.rule == "type" && v.field == "tags"),
+                "tags={bad_tags}: {:?}",
+                validation.violations
+            );
+        }
+    }
+
+    /// 黄金记录本体把 sources 声明为 list 时按字符串数组核（不再要求来源对象）。
+    #[test]
+    fn 黄金记录本体sources按list字符串数组核() {
+        let text = include_str!("../examples/ontology/golden.yaml");
+        let checked = ontology::validate_text("golden.yaml", text).expect("应能解析");
+        assert!(checked.valid, "{:?}", checked.violations);
+        let rules = rules_from_ontology(&checked).expect("应能转成规则");
+        let good = json!({
+            "mdm_id": "MDM-G-000001",
+            "entity": "category",
+            "sources": ["gallery/Report"],
+            "updated_at": "2026-12-24T10:00:00Z"
+        });
+        let validation = validate_value("demo.json".to_string(), &good, &rules);
+        assert!(validation.valid, "{:?}", validation.violations);
+
+        let bad = json!({
+            "mdm_id": "MDM-G-000001",
+            "entity": "category",
+            "sources": [],
+            "updated_at": "2026-12-24T10:00:00Z"
+        });
+        let validation = validate_value("demo.json".to_string(), &bad, &rules);
+        assert!(
+            validation
+                .violations
+                .iter()
+                .any(|v| v.rule == "constraint" && v.field == "sources")
+        );
+    }
+
     /// 报告 golden 维与 JSON 同源，其它维留空。
     #[test]
     fn 报告挂在golden维且json同源() {
@@ -950,7 +1127,7 @@ mod tests {
         let validations = validate_text("demo.json", &compliant().to_string(), &rules);
         let report = build_report(
             "demo.json".to_string(),
-            "examples/ontology/customer.yaml".to_string(),
+            "examples/ontology/category.yaml".to_string(),
             validations,
         );
         assert!(report.results.golden.is_some());
@@ -959,6 +1136,6 @@ mod tests {
         let json = render_json(&report).expect("应能序列化");
         assert!(json.contains("\"golden\""));
         assert!(json.contains("\"valid\": true"));
-        assert!(json.contains("MDM-C-000123"));
+        assert!(json.contains("MDM-F-000001"));
     }
 }

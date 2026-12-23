@@ -1,0 +1,16 @@
+# examples/ontology/category.yaml —— 元云的核心本体之一：范畴
+# 描写元云自己的标准范畴体系（两套九宫格 18 格 + 未入格 2 个）。
+slug: category
+entity: 范畴
+identity: {by: name, on_conflict: quarantine}
+id_prefix: MDM-F-
+attributes:
+  name:  {type: string, required: true, unique: true}
+  label: {type: string, required: true}
+  grid:  {type: enum, values: [statement, procedural, ungridded]}
+  row:   {type: string}
+  col:   {type: string}
+  role:  {type: string}
+constraints:
+  - "grid=ungridded 时 role 必填"
+  - "label 不可为空"

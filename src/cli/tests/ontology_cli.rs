@@ -24,7 +24,7 @@ fn 合规本体校验退出码为零且json含解析结果() {
         .args([
             "ontology",
             "validate",
-            "examples/ontology/customer.yaml",
+            "examples/ontology/category.yaml",
             "--format",
             "json",
         ])
@@ -34,19 +34,58 @@ fn 合规本体校验退出码为零且json含解析结果() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("\"validated\""));
     assert!(stdout.contains("\"valid\": true"));
-    assert!(stdout.contains("\"entity\": \"客户\""));
-    assert!(stdout.contains("\"by\": \"credit_code\""));
+    assert!(stdout.contains("\"slug\": \"category\""));
+    assert!(stdout.contains("\"entity\": \"范畴\""));
+    assert!(stdout.contains("\"id_prefix\": \"MDM-F-\""));
+    assert!(stdout.contains("\"by\": \"name\""));
+}
+
+#[test]
+fn 多份本体与本体目录校验全部合规() {
+    let explicit = binary()
+        .args([
+            "ontology",
+            "validate",
+            "examples/ontology/category.yaml",
+            "examples/ontology/ontology.yaml",
+            "examples/ontology/golden.yaml",
+            "--format",
+            "json",
+        ])
+        .output()
+        .expect("应能启动 qtcloud-meta");
+    assert!(explicit.status.success());
+    let stdout = String::from_utf8_lossy(&explicit.stdout);
+    assert!(stdout.contains("\"files\": 3"), "{stdout}");
+    assert!(stdout.contains("\"passed\": 3"), "{stdout}");
+
+    let directory = binary()
+        .args([
+            "ontology",
+            "validate",
+            "examples/ontology",
+            "--format",
+            "json",
+        ])
+        .output()
+        .expect("应能启动 qtcloud-meta");
+    assert!(directory.status.success());
+    let stdout = String::from_utf8_lossy(&directory.stdout);
+    assert!(stdout.contains("\"files\": 3"), "{stdout}");
+    assert!(stdout.contains("\"failed\": 0"), "{stdout}");
+    assert!(stdout.contains("\"slug\": \"golden\""), "{stdout}");
+    assert!(stdout.contains("\"id_prefix\": \"MDM-G-\""), "{stdout}");
 }
 
 #[test]
 fn 严格模式不合规退出码为一并报出规则字段() {
     let content = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/ontology/customer.yaml"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/ontology/category.yaml"),
     )
     .expect("应能读合规模本")
     .replace(
-        "credit_code: {type: string, required: true, unique: true}",
-        "credit_code: {type: string, required: true}",
+        "name:  {type: string, required: true, unique: true}",
+        "name:  {type: string, required: true}",
     );
     let path = temp_file("invalid.yaml", &content);
     let output = binary()
@@ -71,10 +110,10 @@ fn 严格模式不合规退出码为一并报出规则字段() {
 #[test]
 fn 不合规不加严格模式仍退出零() {
     let content = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/ontology/customer.yaml"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/ontology/category.yaml"),
     )
     .expect("应能读合规模本")
-    .replace("entity: 客户", "entity: 产品");
+    .replace("entity: 范畴\n", "");
     let path = temp_file("entity.yaml", &content);
     let output = binary()
         .args([
@@ -88,4 +127,5 @@ fn 不合规不加严格模式仍退出零() {
     assert_eq!(output.status.code(), Some(0), "不加 --strict 时应退出 0");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("[entity] entity"));
+    assert!(stdout.contains("必填"));
 }

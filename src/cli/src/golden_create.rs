@@ -1,4 +1,4 @@
-//! 黄金记录提交：读本地待判数据 JSON，逐条 `POST <基址>/golden`。
+//! 黄金记录提交：读本地待判数据 JSON，逐条按 `--entity <slug>` 提交 `POST <基址>/golden/{slug}`。
 //!
 //! 输入形状与 `golden validate` 一致：一条对象、对象数组，或目录内全部 `.json`
 //! （按文件名排序）。每条 JSON 原样作为请求体发到 provider，由服务端做判断与处理：
@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::paradigm::ontology;
 use crate::whoami;
 
 /// 服务端 201 响应体。
@@ -132,13 +133,24 @@ fn parse_accepted(body: &str) -> Result<Accepted, String> {
     })
 }
 
-/// 执行 `golden create`：先取令牌（没有就不发请求），再逐条 POST 并汇总。
-pub fn run(files: &[PathBuf]) -> Result<(), String> {
+/// 执行 `golden create`：先校验 `--entity`、取令牌（没有就不发请求），再逐条 POST 并汇总。
+pub fn run(files: &[PathBuf], entity: Option<&str>) -> Result<(), String> {
+    let Some(entity) = entity.map(str::trim).filter(|value| !value.is_empty()) else {
+        let slugs = ontology::builtin_slugs().join("、");
+        return Err(format!(
+            "缺少 --entity <slug>：指定实体本体 slug 后再提交（可用：{slugs}）"
+        ));
+    };
+    if !ontology::is_valid_slug(entity) {
+        return Err(format!(
+            "--entity 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{entity}」"
+        ));
+    }
     let base = whoami::base_url();
     let issuer = whoami::auth_issuer(&base);
     let token = whoami::token(&issuer)?;
     let client = whoami::http_client()?;
-    let endpoint = format!("{}/golden", base.trim_end_matches('/'));
+    let endpoint = format!("{}/golden/{entity}", base.trim_end_matches('/'));
 
     let submissions = collect_submissions(files)?;
     if submissions.is_empty() {
@@ -258,9 +270,9 @@ mod tests {
 
     #[test]
     fn 解析201响应体取mdm_id与action() {
-        let accepted = parse_accepted(r#"{"mdm_id":"MDM-C-000123","action":"merged"}"#)
+        let accepted = parse_accepted(r#"{"mdm_id":"MDM-F-000123","action":"merged"}"#)
             .expect("应能解析 201 响应");
-        assert_eq!(accepted.mdm_id, "MDM-C-000123");
+        assert_eq!(accepted.mdm_id, "MDM-F-000123");
         assert_eq!(accepted.action, "merged");
         assert!(parse_accepted("").is_err());
         assert!(parse_accepted(&json!({"ok": true}).to_string()).is_err());

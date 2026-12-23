@@ -1,9 +1,10 @@
-//! 本体写入：读本地本体 YAML 原文，`PUT <基址>/ontology`。
+//! 本体写入：读本地本体 YAML 原文，按文件内 slug 整份 `PUT <基址>/ontology/{slug}`。
 //!
-//! 请求体就是文件原文，不做解析、不做本地本体校验——合不合规由服务端按
+//! 请求体就是文件原文，不做解析、不做本地本体校验——但要从顶层 `slug` 取路由，
+//! 缺 slug 或 slug 格式不合法在本地报错、不发请求；合不合规由服务端按
 //! `docs/dev-guide/provider.md` 第 4 节的本体子集判：合规 200 且整份替换服务端本体，
-//! 不合规 400 `validation_failed` 且不覆盖原本体。客户端只负责本地文件可读、非空，
-//! 以及带 Bearer 令牌发请求并转报结果。
+//! 不合规 400 `validation_failed` 且不覆盖原本体。客户端只负责本地文件可读、非空、
+//! 取 slug，以及带 Bearer 令牌发请求并转报结果。
 //!
 //! 认证与 `whoami` 共用：网关基址取 `QTCLOUD_META_API_BASE_URL`（默认
 //! `https://api.quanttide.com/qtcloud-meta`），令牌从共享凭据文件里键为
@@ -14,6 +15,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::paradigm::ontology;
 use crate::whoami;
 
 /// 服务端 200 响应体。
@@ -50,8 +52,9 @@ pub fn run(file: &Path) -> Result<(), String> {
     let issuer = whoami::auth_issuer(&base);
     let token = whoami::token(&issuer)?;
     let text = read_ontology(file)?;
+    let slug = ontology::read_slug(&text)?;
     let client = whoami::http_client()?;
-    let endpoint = format!("{}/ontology", base.trim_end_matches('/'));
+    let endpoint = format!("{}/ontology/{slug}", base.trim_end_matches('/'));
 
     let response = client
         .put(&endpoint)
@@ -93,16 +96,16 @@ mod tests {
         assert!(read_ontology(&empty).unwrap_err().contains("为空"));
         assert!(read_ontology(&dir.join("missing.yaml")).is_err());
         let one = dir.join("one.yaml");
-        std::fs::write(&one, "entity: 客户\n").expect("应能写本体");
-        assert_eq!(read_ontology(&one).expect("应能读到原文"), "entity: 客户\n");
+        std::fs::write(&one, "entity: 范畴\n").expect("应能写本体");
+        assert_eq!(read_ontology(&one).expect("应能读到原文"), "entity: 范畴\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn 解析200响应体取object() {
         let updated =
-            parse_updated(r#"{"object":"ontology/customer.yaml"}"#).expect("应能解析 200 响应");
-        assert_eq!(updated.object, "ontology/customer.yaml");
+            parse_updated(r#"{"object":"ontology/category.yaml"}"#).expect("应能解析 200 响应");
+        assert_eq!(updated.object, "ontology/category.yaml");
         assert!(parse_updated("").is_err());
         assert!(parse_updated(r#"{"ok":true}"#).is_err());
     }

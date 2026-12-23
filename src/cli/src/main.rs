@@ -2,7 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
-use qtcloud_meta_cli::{golden, golden_create, ontology_update, whoami};
+use qtcloud_meta_cli::{golden, golden_create, ontology_read, ontology_update, whoami};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -24,7 +24,7 @@ enum Commands {
         #[command(subcommand)]
         sub: PropertyCommands,
     },
-    /// 本体：校验本地本体或整份写入 provider
+    /// 本体：校验本地本体、写入或读取 provider 本体
     Ontology {
         #[command(subcommand)]
         sub: OntologyCommands,
@@ -105,28 +105,39 @@ enum OntologyCommands {
         #[arg(long)]
         strict: bool,
     },
-    /// 本体写入：把本地本体 YAML 原文整份 PUT 到 provider /ontology（带身份云令牌）
+    /// 本体写入：把本地本体 YAML 原文按 slug 整份 PUT 到 provider /ontology/{slug}（带身份云令牌）
     Update {
         /// 要写入的本体 YAML 文件原文
         #[arg(value_name = "FILE", required = true)]
         file: PathBuf,
     },
+    /// 本体列表：GET provider /ontology，原样打印返回内容
+    List,
+    /// 本体读取：GET provider /ontology/{slug}，打印原文
+    Get {
+        /// 本体 slug（如 category / ontology / golden）
+        #[arg(value_name = "SLUG", required = true)]
+        slug: String,
+    },
 }
 
 #[derive(Subcommand, Debug)]
 enum GoldenCommands {
-    /// 黄金记录提交：把待判数据逐条 POST 到 provider /golden（带身份云令牌）
+    /// 黄金记录提交：把待判数据按实体 slug 逐条 POST 到 provider /golden/{slug}（带身份云令牌）
     Create {
         /// 待判数据 JSON 文件（对象或数组）或包含 .json 的目录
         #[arg(value_name = "FILE", required = true)]
         files: Vec<PathBuf>,
+        /// 实体本体 slug（必填，如 category / ontology / golden）
+        #[arg(long)]
+        entity: Option<String>,
     },
     /// 黄金记录校验：按本体逐项核本地黄金记录 JSON（不提交）
     Validate {
         /// 黄金记录 JSON 文件（对象或数组）或包含 .json 的目录
         #[arg(value_name = "FILE", required = true)]
         files: Vec<PathBuf>,
-        /// 本体 YAML 文件，缺省 examples/ontology/customer.yaml
+        /// 本体 YAML 文件，缺省 examples/ontology/category.yaml
         #[arg(long)]
         ontology: Option<PathBuf>,
         /// 输出格式：md 或 json
@@ -198,9 +209,13 @@ fn main() -> std::process::ExitCode {
                 finish(ontology::run(&files, &options))
             }
             OntologyCommands::Update { file } => finish(ontology_update::run(&file)),
+            OntologyCommands::List => finish(ontology_read::list()),
+            OntologyCommands::Get { slug } => finish(ontology_read::get(&slug)),
         },
         Commands::Golden { sub } => match sub {
-            GoldenCommands::Create { files } => finish(golden_create::run(&files)),
+            GoldenCommands::Create { files, entity } => {
+                finish(golden_create::run(&files, entity.as_deref()))
+            }
             GoldenCommands::Validate {
                 files,
                 ontology,

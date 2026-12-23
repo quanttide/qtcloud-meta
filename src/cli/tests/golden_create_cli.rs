@@ -128,9 +128,9 @@ fn run_cli(base_url: &str, creds_path: &Path, args: &[&str]) -> Output {
 
 fn pending(source_id: &str) -> serde_json::Value {
     serde_json::json!({
-        "source_sys": "crm",
+        "source_sys": "gallery",
         "source_id": source_id,
-        "data": {"name": "某某科技有限公司"}
+        "data": {"name": "Report", "label": "报告"}
     })
 }
 
@@ -139,18 +139,18 @@ fn 带令牌提交并汇总created与merged() {
     let (base, server) = spawn_server(vec![
         (
             201,
-            r#"{"mdm_id":"MDM-C-000123","action":"created"}"#.to_string(),
+            r#"{"mdm_id":"MDM-F-000123","action":"created"}"#.to_string(),
         ),
         (
             201,
-            r#"{"mdm_id":"MDM-C-000124","action":"merged"}"#.to_string(),
+            r#"{"mdm_id":"MDM-F-000124","action":"merged"}"#.to_string(),
         ),
     ]);
     let dir = temp_dir("ok");
     let file = dir.join("batch.json");
     std::fs::write(
         &file,
-        serde_json::json!([pending("C1"), pending("C2")]).to_string(),
+        serde_json::json!([pending("R1"), pending("R2")]).to_string(),
     )
     .expect("应能写待判数据");
     let creds = write_creds(&base, "qtpat_test_123");
@@ -158,7 +158,13 @@ fn 带令牌提交并汇总created与merged() {
     let output = run_cli(
         &format!("{base}/"),
         &creds,
-        &["golden", "create", file.to_str().expect("UTF-8")],
+        &[
+            "golden",
+            "create",
+            file.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
     let _ = std::fs::remove_dir_all(&dir);
@@ -168,7 +174,7 @@ fn 带令牌提交并汇总created与merged() {
     assert_eq!(requests.len(), 2);
     for request in &requests {
         assert!(
-            request.head.starts_with("POST /golden "),
+            request.head.starts_with("POST /golden/category "),
             "应请求 POST /golden：{}",
             request.head
         );
@@ -178,11 +184,11 @@ fn 带令牌提交并汇总created与merged() {
             "应带 Bearer 令牌：{}",
             request.head
         );
-        assert!(request.body.contains("\"source_sys\":\"crm\""));
+        assert!(request.body.contains("\"source_sys\":\"gallery\""));
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("MDM-C-000123：created"), "{stdout}");
-    assert!(stdout.contains("MDM-C-000124：merged"), "{stdout}");
+    assert!(stdout.contains("MDM-F-000123：created"), "{stdout}");
+    assert!(stdout.contains("MDM-F-000124：merged"), "{stdout}");
     assert!(
         stdout.contains("汇总：共 2 条，成功 2（created 1，merged 1），失败 0"),
         "{stdout}"
@@ -197,13 +203,19 @@ fn 四百错误体打印并退出非零() {
     )]);
     let dir = temp_dir("400");
     let file = dir.join("one.json");
-    std::fs::write(&file, pending("C1").to_string()).expect("应能写待判数据");
+    std::fs::write(&file, pending("R1").to_string()).expect("应能写待判数据");
     let creds = write_creds(&base, "qtpat_test_123");
 
     let output = run_cli(
         &base,
         &creds,
-        &["golden", "create", file.to_str().expect("UTF-8")],
+        &[
+            "golden",
+            "create",
+            file.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
     let _ = std::fs::remove_dir_all(&dir);
@@ -230,13 +242,19 @@ fn 四百零一错误体打印并退出非零() {
     )]);
     let dir = temp_dir("401");
     let file = dir.join("one.json");
-    std::fs::write(&file, pending("C1").to_string()).expect("应能写待判数据");
+    std::fs::write(&file, pending("R1").to_string()).expect("应能写待判数据");
     let creds = write_creds(&base, "qtpat_bad");
 
     let output = run_cli(
         &base,
         &creds,
-        &["golden", "create", file.to_str().expect("UTF-8")],
+        &[
+            "golden",
+            "create",
+            file.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
     let _ = std::fs::remove_dir_all(&dir);
@@ -256,12 +274,18 @@ fn 无令牌不发请求且报错() {
     std::fs::write(&creds, "{}").expect("应能写空凭据文件");
     let data_dir = temp_dir("nodata");
     let file = data_dir.join("one.json");
-    std::fs::write(&file, pending("C1").to_string()).expect("应能写待判数据");
+    std::fs::write(&file, pending("R1").to_string()).expect("应能写待判数据");
 
     let output = run_cli(
         "http://127.0.0.1:1",
         &creds,
-        &["golden", "create", file.to_str().expect("UTF-8")],
+        &[
+            "golden",
+            "create",
+            file.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
     );
     let _ = std::fs::remove_dir_all(&creds_dir);
     let _ = std::fs::remove_dir_all(&data_dir);
@@ -279,11 +303,11 @@ fn 目录内多文件逐个提交() {
     let (base, server) = spawn_server(vec![
         (
             201,
-            r#"{"mdm_id":"MDM-C-000123","action":"created"}"#.to_string(),
+            r#"{"mdm_id":"MDM-F-000123","action":"created"}"#.to_string(),
         ),
         (
             201,
-            r#"{"mdm_id":"MDM-C-000124","action":"created"}"#.to_string(),
+            r#"{"mdm_id":"MDM-F-000124","action":"created"}"#.to_string(),
         ),
     ]);
     let dir = temp_dir("dir");
@@ -295,7 +319,13 @@ fn 目录内多文件逐个提交() {
     let output = run_cli(
         &base,
         &creds,
-        &["golden", "create", dir.to_str().expect("UTF-8")],
+        &[
+            "golden",
+            "create",
+            dir.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
     let _ = std::fs::remove_dir_all(&dir);
@@ -315,17 +345,23 @@ fn 目录内多文件逐个提交() {
 fn 基址环境变量生效拼出gw路径() {
     let (base, server) = spawn_server(vec![(
         201,
-        r#"{"mdm_id":"MDM-C-000123","action":"created"}"#.to_string(),
+        r#"{"mdm_id":"MDM-F-000123","action":"created"}"#.to_string(),
     )]);
     let dir = temp_dir("base");
     let file = dir.join("one.json");
-    std::fs::write(&file, pending("C1").to_string()).expect("应能写待判数据");
+    std::fs::write(&file, pending("R1").to_string()).expect("应能写待判数据");
     let creds = write_creds(&format!("{base}/gw/"), "qtpat_test_123");
 
     let output = run_cli(
         &format!("{base}/gw/"),
         &creds,
-        &["golden", "create", file.to_str().expect("UTF-8")],
+        &[
+            "golden",
+            "create",
+            file.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
     let _ = std::fs::remove_dir_all(&dir);
@@ -334,8 +370,29 @@ fn 基址环境变量生效拼出gw路径() {
     assert_eq!(output.status.code(), Some(0), "成功应退出 0");
     assert_eq!(requests.len(), 1);
     assert!(
-        requests[0].head.starts_with("POST /gw/golden "),
+        requests[0].head.starts_with("POST /gw/golden/category "),
         "基址环境变量应生效并拼出 /golden：{}",
         requests[0].head
     );
+}
+
+#[test]
+fn 缺少entity时报错并列出可用slug() {
+    let dir = temp_dir("noentity");
+    let file = dir.join("one.json");
+    std::fs::write(&file, pending("R1").to_string()).expect("应能写待判数据");
+
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &dir.join("missing-creds.json"),
+        &["golden", "create", file.to_str().expect("UTF-8")],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(output.status.code(), Some(1), "缺少 --entity 应退出 1");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("缺少 --entity"), "{stderr}");
+    assert!(stderr.contains("category"), "{stderr}");
+    assert!(stderr.contains("ontology"), "{stderr}");
+    assert!(stderr.contains("golden"), "{stderr}");
 }

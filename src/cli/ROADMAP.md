@@ -1,10 +1,23 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.0-beta.5`：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.0-beta.6`：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.0-beta.5`（已完成，补本体写入 `ontology update`）
+## 本版：`cli/v0.1.0-beta.6`（已完成，自举三份本体与通用约束）
+
+- [x] 本体改为三份自举正本：`examples/ontology/category.yaml`（范畴，slug: category、id_prefix: MDM-F-）、`ontology.yaml`（本体，slug: ontology、id_prefix: MDM-O-）、`golden.yaml`（黄金记录，slug: golden、id_prefix: MDM-G-）；删掉旧示例本体；内建快照与全部测试夹具、文档示例换成三份本体 + 从 `src/provider/testdata/categories.json` 抽的范畴记录。
+- [x] 子集扩两处：顶层收 `slug`（`[a-z][a-z0-9-]*`）与 `id_prefix`（`^MDM-[A-Z]{1,2}-$`）并按格式必填；属性类型加 `list`（本体只写 `type: list`，记录里须为非空字符串数组、元素非空）。
+- [x] 约束引擎通用化：`ontology validate` 与 `golden validate` 同解析两类语法 `<属性> 不可为空` 与 `<enum属性>=<取值> 时 <属性> 必填`；语法不合法、指向不存在属性、条件属性非 enum、取值不在 `values` 都在本体校验报错，`golden validate` 按解析出的规则报违规（空值含缺失/空白字符串/空数组）。
+- [x] `ontology validate <本体.yaml…>` 支持多份或目录（目录读全部 `.yaml`/`.yml` 按文件名排序）；entity 不再硬编码（必填非空字符串）。
+- [x] `ontology update <本体.yaml>` 从文件内 `slug` 取路由，整份 `PUT <基址>/ontology/{slug}` 带 Bearer；缺 slug 或 slug 非法本地报错不发请求。
+- [x] 新增 `ontology list`（GET `/ontology`）与 `ontology get <slug>`（GET `/ontology/{slug}`，打印原文），只读免鉴权。
+- [x] `golden create <文件…> --entity <slug>` 按实体 slug 逐条 `POST <基址>/golden/{slug}` 带 Bearer；不传 `--entity` 报错并列出可用 slug（`category`、`ontology`、`golden`）；`golden validate` 仍本地按本体校，`mdm_id` 正则放宽为 `^MDM-[A-Z]{1,2}-\d{6}$`。
+- [x] 新增范畴黄金记录示例 `examples/golden/category.json`（取标准范畴两套九宫格与未入格共 5 条），作测试夹具与文档示例。
+- [x] 测试：单元 43（本体校验 11、黄金记录校验 9 等）＋进程级 32（本体校验 4、本体读取 4、黄金记录校验 5、黄金记录提交 7、本体写入 8、账号查询 4）；覆盖多份本体校验、list 类型、按 slug 路由与 PUT 路径、`--entity` 必填。`Cargo.toml` / `Cargo.lock` → `0.1.0-beta.6`，CHANGELOG 补 `## [0.1.0-beta.6] - 2026-12-24`。
+- [x] 文档同步：`docs/api-references/cli.md`、`docs/dev-guide/cli.md`、`src/cli/README.md` 示例全部换三份本体与范畴记录（不再出现客户字段）。
+
+## 上版：`cli/v0.1.0-beta.5`（已完成，补本体写入 `ontology update`）
 
 - [x] 新增 `ontology update <本体.yaml>`：读本地本体 YAML 原文（不做解析与本地校验，只检文件可读、非空），整份 `PUT <基址>/ontology` 带 `Authorization: Bearer` 身份云令牌；合规 200 打印 `已更新：{object}` 并整份替换服务端本体，不合规 400 `validation_failed` 不覆盖并退出 1，401/502 照身份云码表；无令牌不发请求、直接报错。
 - [x] 前提与边界：客户端不做本体校验（服务端按第 4 节子集判）；写入是整份替换，服务端每次处理重读本体，属性校验、识别字段判同/合并、映射与索引跟着变，旧黄金记录不自动重算，无版本历史、回滚或审批流；提交命令与身份认证复用 `whoami` 的凭据读取、错误体解析与 HTTP 客户端。
@@ -35,7 +48,7 @@
 
 - [x] 本体校验命令：`ontology validate <本体文件...>`，按 `docs/dev-guide/provider.md` 第 4 节的本体子集规则出报告；`relations` 保留但不解析；`results.validated` 维；样例 `examples/ontology/customer.yaml`。
 
-## 之后：`cli/v0.1.0-beta.6`
+## 之后：`cli/v0.1.0-beta.7`
 
 - `golden list` / `golden get` / `mapping get` / `ontology get` / `quarantine list` 等读命令对齐 provider REST 只读端点（待服务端端点与契约定稿再动）。
 - 本体写入目前只有整份替换；逐条录入、差分更新与审批流不在本版（写入会整份覆盖服务端本体，无版本历史/回滚）。

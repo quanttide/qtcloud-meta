@@ -1,0 +1,60 @@
+[
+  {
+    "mdm_id": "MDM-F-000001",
+    "name": "Report",
+    "label": "报告",
+    "grid": "statement",
+    "row": "过去",
+    "col": "事件类",
+    "sources": [
+      {"sys": "gallery", "id": "Report", "synced_at": "2026-12-24T10:00:00Z"}
+    ],
+    "updated_at": "2026-12-24T10:00:00Z"
+  },
+  {
+    "mdm_id": "MDM-F-000002",
+    "name": "Journal",
+    "label": "日志",
+    "grid": "statement",
+    "row": "现在",
+    "col": "事件类",
+    "sources": [
+      {"sys": "gallery", "id": "Journal", "synced_at": "2026-12-24T10:00:00Z"}
+    ],
+    "updated_at": "2026-12-24T10:00:00Z"
+  },
+  {
+    "mdm_id": "MDM-F-000003",
+    "name": "Bylaw",
+    "label": "章程",
+    "grid": "procedural",
+    "row": "宪法",
+    "col": "规则",
+    "sources": [
+      {"sys": "gallery", "id": "Bylaw", "synced_at": "2026-12-24T10:00:00Z"}
+    ],
+    "updated_at": "2026-12-24T10:00:00Z"
+  },
+  {
+    "mdm_id": "MDM-F-000004",
+    "name": "Context",
+    "label": "上下文",
+    "grid": "ungridded",
+    "role": "九宫格的默认入口：观察与约束从这里进入",
+    "sources": [
+      {"sys": "gallery", "id": "Context", "synced_at": "2026-12-24T10:00:00Z"}
+    ],
+    "updated_at": "2026-12-24T10:00:00Z"
+  },
+  {
+    "mdm_id": "MDM-F-000005",
+    "name": "Archive",
+    "label": "归档",
+    "grid": "ungridded",
+    "role": "过时资产的备份出口：持久化存储与可追溯",
+    "sources": [
+      {"sys": "gallery", "id": "Archive", "synced_at": "2026-12-24T10:00:00Z"}
+    ],
+    "updated_at": "2026-12-24T10:00:00Z"
+  }
+]

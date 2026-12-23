@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.0-beta.6] - 2026-12-24
+
+### 移除
+
+- 删掉旧示例本体；CLI 内建本体快照、全部测试夹具与文档示例改成三份自举本体 `examples/ontology/category.yaml`（范畴）、`ontology.yaml`（本体）、`golden.yaml`（黄金记录）与从 `src/provider/testdata/categories.json` 抽的范畴记录
+
+### 新增
+
+- 三份自举本体：`category.yaml`（`slug: category`、`id_prefix: MDM-F-`）、`ontology.yaml`（`slug: ontology`、`id_prefix: MDM-O-`）、`golden.yaml`（`slug: golden`、`id_prefix: MDM-G-`）
+- 范畴黄金记录示例 `examples/golden/category.json`：从标准范畴两套九宫格与未入格抽取 5 条（Report、Journal、Bylaw、Context、Archive），作测试夹具与文档示例
+- 约束引擎通用化：`ontology validate` 与 `golden validate` 同解析两类语法——`<属性> 不可为空` 与 `<enum属性>=<取值> 时 <属性> 必填`；语法不合法、指向不存在属性、条件属性不是 enum、取值不在 `values` 在本体校验逐条报错；`golden validate` 按解析出的规则报违规
+- `ontology list`（GET `/ontology`）与 `ontology get <slug>`（GET `/ontology/{slug}`，打印原文），只读免鉴权
+- `golden create <文件…> --entity <slug>`：按实体 slug 提交 `POST <基址>/golden/{slug}`；不传 `--entity` 报错并列出可用 slug（`category`、`ontology`、`golden`）
+
+### 变更
+
+- 本体子集扩两处：顶层收 `slug`（`[a-z][a-z0-9-]*`）与 `id_prefix`（`^MDM-[A-Z]{1,2}-$`）并按格式必填；属性类型加 `list`（本体只写 `type: list`，记录里须为非空字符串数组、元素非空）
+- `ontology validate <本体.yaml…>`：支持多份文件或目录（目录读全部 `.yaml`/`.yml` 按文件名排序）；`entity` 不再硬编码，必填非空字符串；`constraints` 从两条白名单改为通用语法解析并核对属性与取值
+- `ontology update <本体.yaml>`：从文件内 `slug` 取路由，整份 `PUT <基址>/ontology/{slug}` 带 Bearer；缺 slug 或 slug 非法本地报错不发请求
+- `golden validate`：`mdm_id` 正则放宽为 `^MDM-[A-Z]{1,2}-\d{6}$`；约束校验改按解析出的规则执行，空值含缺失/空白字符串/空数组；list 属性按非空字符串数组核
+- 文档同步：`docs/api-references/cli.md`、`docs/dev-guide/cli.md`、`src/cli/README.md` 例子全换三份本体与范畴记录（不再出现客户字段）；`ROADMAP.md` 同步本版
+- 版本升 `0.1.0-beta.6`
+
 ## [0.1.0-beta.5] - 2026-12-24
 
 ### 新增
