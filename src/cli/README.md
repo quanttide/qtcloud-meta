@@ -15,6 +15,7 @@ qtcloud-meta paradigm within  <范式>            [--format md|json] [--out <路
 qtcloud-meta paradigm between <源范式> <目标范式> [--format md|json] [--out <路径>]
 qtcloud-meta property calibrate <YAML文件...> [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta ontology validate  <本体文件...>  [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta record create     <文件或目录...>
 ```
 
 表分两层：仓库内 `examples/paradigm/`、`examples/between/` 是正本——装载时从当前目录向上找文件，找到读文件；装完的二进制在别处运行、向上找不到表目录时，回落到内置快照（三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`），装完即可用。报告的装载步会注明本次读的是文件还是快照。
@@ -30,13 +31,15 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 
 本体校验按 `docs/dev-guide/provider.md` 第 4 节的本体子集逐项核（`examples/ontology/customer.yaml` 为样例）：实体、识别字段、`on_conflict`、属性类型与约束逐条判，不合规项列规则、字段与原因，合规则交代解析出的实体、识别字段、属性清单与约束。
 
+记录提交走 REST：`record create` 读本地 JSON（一条记录一个对象、数组或目录里的 `.json`），逐条 POST 到网关 `/records`（基址取 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`），逐条打印已提交／失败并汇总；任一条失败退出码非零。客户端只做 JSON 可解析与必需字段存在性检查，本体与属性校验在服务端。
+
 ## 文档
 
 包内 `docs/` 目录四篇：`index.md` 全局与导航，`user-guide/` 怎么用，`dev-guide/` 工程结构与实现，`api-references/` 接口现状。
 
 ## 依赖
 
-范式底座是 [lau-category-theory](https://crates.io/crates/lau-category-theory) 0.1.0（MIT），本体与报告的序列化用 serde 系。
+范式底座是 [lau-category-theory](https://crates.io/crates/lau-category-theory) 0.1.0（MIT），本体与报告的序列化用 serde 系；记录提交的 HTTP 客户端用 reqwest（rustls）。
 
 ## 许可
 

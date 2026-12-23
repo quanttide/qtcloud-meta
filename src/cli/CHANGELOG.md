@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.0-beta.2] - 2026-12-24
+
+### 新增
+
+- `record create <FILE...>`：REST 风格的记录提交子命令，读本地 JSON（单条对象、数组或目录内全部 `.json`），逐条 `POST <基址>/records`，逐条打印已提交（带返回的 `object`）或失败（带服务端 `error.code` / `error.message`），最后汇总；任一条失败退出码 1，全部成功退出码 0
+- 网关基址取环境变量 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`（与 lite 同一口径）
+- 客户端只做 JSON 可解析与必需字段（`source_sys` / `source_id` / `data`）存在性预检，不做本体/属性校验；不加 `--dry-run`、不增自定义动词
+- 测试：单元 3 条（JSON 对象/数组展开与字段预检、目录按序读 `.json`、服务端错误体解析）与进程级 5 条（本机 `TcpListener` 假网关：201 成功汇总退出 0、400 失败汇总退出 1、目录多文件逐个提交、基址从环境变量取并拼 `/records`、本地预检不过不请求网关）
+
+### 变更
+
+- 依赖新增 `reqwest` 0.12（`default-features = false`，`blocking` / `json` / `rustls-tls`），不引 OSS SDK、不在 CLI 做签名
+- 文档同步：`docs/api-references/cli.md` 补 `record create`（子命令表、参数、环境变量、退出码、示例与错误表，原第 8–12 节顺延）；`docs/dev-guide/cli.md` 补模块、依赖与调用链；`src/cli/README.md` 补一行用法
+- `--help` 增加 `record` 子命令；既有 `paradigm within` / `paradigm between` / `property calibrate` / `ontology validate` 动词与行为不变
+- 版本升 `0.1.0-beta.2`
+
 ## [0.1.0-beta.1] - 2026-12-24
 
 ### 新增

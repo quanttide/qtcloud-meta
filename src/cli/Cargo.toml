@@ -1,6 +1,6 @@
 [package]
 name = "qtcloud-meta-cli"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2024"
 description = "量潮元数据命令行：把本体装进范式做结构分析，出范式内、范式间、属性校准与本体校验四份报告"
 license = "CC-BY-4.0"
@@ -22,3 +22,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # serde_yaml 已归档，改用维护中的 serde_yml
 serde_yml = "0.0"
+# 记录提交：POST 网关 /records（走 rustls，不依赖系统 OpenSSL）
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }

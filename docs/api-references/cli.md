@@ -2,9 +2,9 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.0-beta.1；四条子命令可用
-接口类型 本地命令行；纯本地计算，不请求 provider、不联网
-事实源 `src/cli/src/main.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
+状态 已实现并发布 0.1.0-beta.2；四条分析命令与 `record create` 记录提交命令可用
+接口类型 本地命令行；分析命令纯本地计算，不请求 provider；`record create` 经网关 `/records` 提交记录
+事实源 `src/cli/src/main.rs`、`src/cli/src/record.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应开发指南 [dev-guide/cli.md](../dev-guide/cli.md)
 
 本文按同目录 `provider.md` 的形状写：基础约定、子命令表、输入格式、报告字段、开关语义与错误表。包内 `src/cli/docs/api-references/index.md` 与 `src/cli/docs/user-guide/` 是现行用法篇；两边不一致时以 `src/cli/src/` 代码为准。
@@ -13,10 +13,11 @@
 
 1. 定位与边界
 
-· 纯本地计算：只读本地 YAML 表（或编译进二进制的内置快照）与命令行列出的 YAML 文件，不请求 provider、不联网、不调 LLM。
-· 只读、只出报告：现有命令不写任何表，不做裁决；判断由拿报告的一侧做。
-· 已实现四条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）。
-· 未实现（照实注明）：本体写入命令（录入、审批、写回只有方案）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
+· 纯本地计算：分析命令只读本地 YAML 表（或编译进二进制的内置快照）与命令行列出的 YAML 文件，不请求 provider、不联网、不调 LLM。
+· 只读、只出报告：分析命令不写任何表，不做裁决；判断由拿报告的一侧做。
+· 记录提交：`record create` 走 REST——逐条 `POST <基址>/records`，客户端只做 JSON 可解析与必需字段（`source_sys` / `source_id` / `data`）存在性检查，本体与属性校验由服务端做；不直连对象存储、不在 CLI 里做签名。
+· 已实现五条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）、`record create`（记录提交）。
+· 未实现（照实注明）：本体文件写入命令（录入、审批、写回本体只有方案）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
 · 表装载：从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`，找到读文件，找不到回落内置快照；报告装载步注明来源（`文件 <路径>` 或 `内置快照（当前目录向上未找到表目录）`）。
 
 —
@@ -44,13 +45,14 @@ qtcloud-meta paradigm within  <范式>                 [--format md|json] [--out
 qtcloud-meta paradigm between <源范式> <目标范式>     [--format md|json] [--out <路径>]
 qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta ontology validate <本体文件...>         [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta record create <文件...>
 ```
 
 2.3 输出与退出码
 
-· 标准输出：成功时把报告打印到 stdout（Markdown 或 JSON）；`--out` 给路径时写文件、不打 stdout。
+· 标准输出：分析命令成功时把报告打印到 stdout（Markdown 或 JSON）；`--out` 给路径时写文件、不打 stdout。`record create` 逐条打印「已提交 …」或「失败 …」，最后打印「汇总：共 N 条，成功 S，失败 F」。
 · 错误输出：运行错误向 stderr 打一行「错误：{message}」。
-· 退出码：`0` 成功；`1` 运行错误（含未注册范式、格式未知、读写失败、`--strict` 命中失败）；参数缺失或未知参数由 clap 自行报错退出（非 0）。
+· 退出码：`0` 成功；`1` 运行错误（含未注册范式、格式未知、读写失败、`--strict` 命中失败、`record create` 任一条提交失败）；参数缺失或未知参数由 clap 自行报错退出（非 0）。
 · JSON 出口是同一份报告数据的 `serde_json::to_string_pretty`，末尾补一个换行；与 Markdown 同源，不各算一遍。
 
 2.4 输入与表位置
@@ -62,6 +64,7 @@ qtcloud-meta ontology validate <本体文件...>         [--format md|json] [--o
 | 标准属性表 | `examples/property/standard.yaml` | 否 | 文件优先、快照保底；先自检再校准 |
 | 校准目标 | 命令行列出的 YAML 文件（一个以上） | 是 | 逐键走查；标准表自身被跳过 |
 | 本体子集 | 命令行列出的本体 YAML（如 `examples/ontology/customer.yaml`） | 是 | 按 provider 规格第 4 节逐项核 |
+| 记录 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `record create` 读入后逐条 POST 网关 `/records` |
 
 内置快照：三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`；三张映射表 `qtcloud-code-cli--qtcloud-work-cli`、`qtcloud-work-cli--qtcloud-meta-cli-category`、`qtcloud-meta-cli-category--qtcloud-code-cli`；一份标准表。
 
@@ -75,6 +78,7 @@ qtcloud-meta ontology validate <本体文件...>         [--format md|json] [--o
 | `paradigm between <源> <目标>` | 范式间五步：选定 → 映射 → 冲突 → 缺失 → 结论 | 源范式、目标范式 | `--format` 默认 `md`；`--out`；无 `--strict` | 范式间报告（md/json） | 0（含缺规则停机）；未注册或错误 1 |
 | `property calibrate <FILE...>` | 属性校准：字段用法对标准属性表逐条核 | 至少一个 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 属性校准报告（md/json） | 0；错误或 strict 失败 1 |
 | `ontology validate <FILE...>` | 本体校验：按 provider 规格第 4 节的本体子集逐项核 | 至少一个本体 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 本体校验报告（md/json） | 0；错误或 strict 失败 1 |
+| `record create <FILE...>` | 记录提交：把本地 JSON 记录逐条 POST 到网关 `/records` | 至少一个 JSON 文件或目录 | 无（无 `--dry-run`、无 `--format`） | 逐条结果与汇总 | 0；任一条失败或运行错误 1 |
 
 —
 
@@ -284,9 +288,55 @@ JSON 字段：`category`（单文件为文件路径，多文件为「N 个本体
 
 —
 
-8. 输入文件格式
+8. `record create`
 
-8.1 本体（`examples/paradigm/<标识>.yaml`）
+8.1 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|:--|:--|:--|:--|:--|
+| `files` | 位置参数（一个或多个） | 是 | — | 记录 JSON 文件（对象或数组）或目录（读目录内全部 `.json`，按文件名排序），值名 `FILE` |
+
+无 `--format`、`--out`、`--strict`、`--dry-run`：只此一个动作，不加多余开关。
+
+8.2 行为
+
+1. 读入：文件是 JSON 对象算一条记录；是数组则逐个元素拆成多条；目录读其中全部 `.json`（按文件名排序）。JSON 解析失败、空数组、非对象、缺必需字段都按本地失败项计入。
+2. 预检（只做这些）：记录必须是对象，且 `source_sys` / `source_id` / `data` 三个必需字段存在。不做本体与属性校验——那是服务端的事。
+3. 提交：逐条 `POST <基址>/records`，请求体是记录对象本身 `{source_sys, source_id, data}`，`Content-Type: application/json`。响应 `201` 视为成功，取返回的 `{"object":"inbox/<名>.json"}`；非 `201` 按 `{"error":{"code","message"}}` 取服务端错误；网络错误也记失败。一条失败不拦后续，继续逐条提交。
+4. 输出与汇总：逐条打印「已提交 <来源> -> <object>」或「失败 <来源>：<原因>」，最后打印「汇总：共 N 条，成功 S，失败 F」。来源标签是文件路径（数组元素带 `[下标]`）。
+
+8.3 环境变量与退出码
+
+| 环境变量 | 默认 | 说明 |
+|:--|:--|:--|
+| `QTCLOUD_META_API_BASE_URL` | `https://api.quanttide.com/qtcloud-meta` | 网关基址（与 lite 同一口径）；去掉尾部斜杠后拼 `<基址>/records` |
+
+| 退出码 | 含义 |
+|:--|:--|
+| `0` | 全部记录提交成功 |
+| `1` | 任一条失败（本地预检不过、服务端 400、网络错误），或没有可提交的记录；stderr 打「错误：有 N 条记录提交失败」 |
+
+8.4 示例
+
+```bash
+export QTCLOUD_META_API_BASE_URL=http://127.0.0.1:8787
+qtcloud-meta record create ./records/one.json ./records/batch/
+```
+
+```text
+已提交 ./records/one.json -> inbox/one.json
+已提交 ./records/batch/a.json[0] -> inbox/a-0.json
+失败 ./records/batch/b.json：HTTP 400：INVALID_RECORD：data 不合规
+汇总：共 3 条，成功 2，失败 1
+```
+
+（退出码 1，stderr 打「错误：有 1 条记录提交失败」。）
+
+—
+
+9. 输入文件格式
+
+9.1 本体（`examples/paradigm/<标识>.yaml`）
 
 ```yaml
 name: QtcloudMetaCliCategory        # 必填，进报告标题
@@ -311,7 +361,7 @@ axioms:                             # 可选，领域公理
 · `axioms` 缺省为空；未知公理类型或 `constraint` 不是 `min: N` 按错误返回。
 · 结构公理只对关系种类 `Subsumption`、`Parthood`、`Causation`、`Opposition` 发布，其它种类不发布。
 
-8.2 映射表（`examples/between/<源>--<目标>.yaml`）
+9.2 映射表（`examples/between/<源>--<目标>.yaml`）
 
 ```yaml
 mappings:
@@ -324,7 +374,7 @@ conflicts:
 · 只认 `conflicts[].type == true_conflict`，其它类型忽略、继续；`resolution` 可缺省。
 · 表里没有这个键：视为「没有规则」（停机），不是错误；解析失败才是错误。
 
-8.3 标准属性表（`examples/property/standard.yaml`）
+9.3 标准属性表（`examples/property/standard.yaml`）
 
 ```yaml
 name: qtcloud-property-standard
@@ -340,13 +390,13 @@ properties:
 
 字段：`name`（必填，唯一）、`category`（必填，英文机器名）、`status`（`confirmed` / `suspected`）、`type`（必填，六种 OpenAPI 类型之一）、`format`（目前值校验只识别 `uuid`）、`pattern`（正则）、`enum`（非空字符串列表）、`description`。
 
-8.4 校准目标
+9.4 校准目标
 
 · 任意 YAML 文档（映射与序列都会被走查）；TOML 契约不在靶内。
 · 只有键名与标准属性同名才算命中；嵌套键也走查（如 `label.zh` 里的 `zh` 若不是标准属性也进待收录）。
 · 值校验目前只对 `type: string` 的属性做 `enum`、`pattern`、`format: uuid` 与「必须是字符串」检查；标准里出现其它 `type` 时按未实现处理，不误报。
 
-8.5 本体子集（`examples/ontology/customer.yaml`）
+9.5 本体子集（`examples/ontology/customer.yaml`）
 
 ```yaml
 entity: 客户
@@ -370,7 +420,7 @@ constraints:
 
 —
 
-9. 报告公共结构
+10. 报告公共结构
 
 四份报告共用 `Report`（JSON 顶层字段）：
 
@@ -389,20 +439,21 @@ Markdown 版式分派：`results.validated` 有值出本体校验版，否则 `r
 
 —
 
-10. 开关语义
+11. 开关语义
 
 | 开关 | 适用 | 语义 |
 |:--|:--|:--|
-| `--format <md|json>` | 四条命令 | 默认 `md`；只认 `md` 或 `json`，其它值报错「未知输出格式 …，只支持 md 或 json」并退出 1 |
-| `--out <路径>` | 四条命令 | 给路径则把报告文本写入文件、不打 stdout；写文件失败报「写入 <路径> 失败：…」并退出 1 |
+| `--format <md|json>` | 四条分析命令 | 默认 `md`；只认 `md` 或 `json`，其它值报错「未知输出格式 …，只支持 md 或 json」并退出 1 |
+| `--out <路径>` | 四条分析命令 | 给路径则把报告文本写入文件、不打 stdout；写文件失败报「写入 <路径> 失败：…」并退出 1 |
 | `--strict` | `within`、`calibrate`、`ontology validate` | 报告照常输出；在返回前检查失败计数，`within` 看三组公理 `failed` 之和，`calibrate` 看 `calibrated.failed`，`ontology validate` 看 `validated.failed`；大于 0 返回错误并退出 1。`between` 没有此开关，缺规则不算失败 |
+| 无开关 | `record create` | 只收位置参数 `FILE...`；没有 `--format` / `--out` / `--strict` / `--dry-run` |
 
 · 格式校验位置：`between`、`calibrate`、`ontology validate` 在装载前校验；`within` 在装载并装配报告之后按格式分支校验。
 · `--out` 与 `--strict` 同时用：报告先写入文件，再以严格模式返回错误。
 
 —
 
-11. 错误与退出码
+12. 错误与退出码
 
 | 场景 | 错误信息（stderr 前缀「错误：」或报告内） | 退出码 |
 |:--|:--|:--|
@@ -419,16 +470,22 @@ Markdown 版式分派：`results.validated` 有值出本体校验版，否则 `r
 | `within --strict` 有公理失败 | 严格模式：有 N 条公理失败 | 1 |
 | `calibrate --strict` 有属性失败 | 严格模式：有 N 处属性校准失败 | 1 |
 | `ontology validate --strict` 有本体不合规 | 严格模式：有 N 份本体不合规 | 1 |
+| `record create` 全部成功 | 无错误 | 0 |
+| `record create` 本地预检不过 | stdout「失败 <来源>：JSON 解析失败：… / 记录必须是 JSON 对象 / 缺少必需字段：…」；stderr「错误：有 N 条记录提交失败」 | 1 |
+| `record create` 服务端回 400 | stdout「失败 <来源>：HTTP 400：<code>：<message>」；stderr「错误：有 N 条记录提交失败」 | 1 |
+| `record create` 网络错误 | stdout「失败 <来源>：请求失败：…」；stderr「错误：有 N 条记录提交失败」 | 1 |
+| `record create` 没有可提交的记录 | 错误：没有可提交的记录 | 1 |
 | 位置参数缺失或未知选项 | clap 报错（stderr 用法提示） | 非 0 |
 
 · 属性校准的校准失败是报告事实，不算命令错误；只有文件读不到、YAML 解析失败、标准自检不过或 `--strict` 命中才退出 1。
 · 本体校验的不合规是报告事实，不算命令错误；只有文件读不到、YAML 解析失败或 `--strict` 命中才退出 1。
+· 记录提交逐条继续：一条失败不拦后续记录；任一条失败都计入汇总，最终退出 1。
 
 —
 
-12. 示例（节选）
+13. 示例（节选）
 
-12.1 范式内（JSON 为节选）
+13.1 范式内（JSON 为节选）
 
 ```bash
 qtcloud-meta paradigm within qtcloud-meta-cli-category --format json
@@ -460,7 +517,7 @@ qtcloud-meta paradigm within qtcloud-meta-cli-category --format json
 }
 ```
 
-12.2 范式间（有表）
+13.2 范式间（有表）
 
 ```bash
 qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
@@ -475,7 +532,7 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 - 结论：ContractConfig → Artifact；CodeConfig → Criterion；AlignResult → Outcome；CodeEvidence → WorkRecord；CodeSymbolTable → Catalog；CodeSymbol → Entry
 ```
 
-12.3 范式间（反向无表，停在第 4 步，退出码 0）
+13.3 范式间（反向无表，停在第 4 步，退出码 0）
 
 ```bash
 qtcloud-meta paradigm between qtcloud-work-cli qtcloud-code-cli
@@ -489,7 +546,7 @@ qtcloud-meta paradigm between qtcloud-work-cli qtcloud-code-cli
 - 挂起：cr-map-QtcloudWorkCli-QtcloudCodeCli 等人类定义规则
 ```
 
-12.4 属性校准
+13.4 属性校准
 
 ```bash
 qtcloud-meta property calibrate your-table.yaml --strict
@@ -516,7 +573,7 @@ qtcloud-meta property calibrate your-table.yaml --strict
 
 （`--strict` 且失败 1 处：报告先输出，stderr 打「错误：严格模式：有 1 处属性校准失败」，退出码 1。）
 
-12.5 本体校验
+13.5 本体校验
 
 ```bash
 qtcloud-meta ontology validate examples/ontology/customer.yaml

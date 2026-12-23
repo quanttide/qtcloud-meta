@@ -4,3 +4,4 @@
 //! 示例只做调用演示，范式分析的实现都在 [`paradigm`] 下。
 
 pub mod paradigm;
+pub mod record;

@@ -2,6 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
+use qtcloud_meta_cli::record;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -27,6 +28,11 @@ enum Commands {
     Ontology {
         #[command(subcommand)]
         sub: OntologyCommands,
+    },
+    /// 记录：提交本地记录到网关
+    Record {
+        #[command(subcommand)]
+        sub: RecordCommands,
     },
 }
 
@@ -99,6 +105,16 @@ enum OntologyCommands {
     },
 }
 
+#[derive(Subcommand, Debug)]
+enum RecordCommands {
+    /// 提交记录：把本地 JSON 记录逐条 POST 到网关 /records
+    Create {
+        /// 记录 JSON 文件（对象或数组）或包含 .json 的目录
+        #[arg(value_name = "FILE", required = true)]
+        files: Vec<PathBuf>,
+    },
+}
+
 fn main() -> std::process::ExitCode {
     let cli = Cli::parse();
     match cli.command {
@@ -155,6 +171,9 @@ fn main() -> std::process::ExitCode {
                 };
                 finish(ontology::run(&files, &options))
             }
+        },
+        Commands::Record { sub } => match sub {
+            RecordCommands::Create { files } => finish(record::run_create(&files)),
         },
     }
 }
