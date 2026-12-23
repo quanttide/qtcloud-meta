@@ -5,7 +5,7 @@
 - 方案与流程：[主数据与配套本体：现行方案](docs/index.md)
 - 命令与用法：[CLI 文档](src/cli/docs/index.md)
 - 对外介绍页：[site](src/site/)（`meta.cloud.quanttide.com`）
-- 微信小程序：[lite](src/lite/)（只读展示：首页 + 标准范畴）
+- 网页版只读展示：[lite](src/lite/)（`https://lite.meta.cloud.quanttide.com`，首页 + 标准范畴，数据读 `/categories` 接口）
 - 工作台设计：[studio 交互设计](docs/dev-guide/studio.md)（范畴维护页、侧边导航壳）
 - 服务端：[provider](src/provider/)（骨架与身份回查：`/healthz`、`/version`、`/me`；接入 `api.quanttide.com/qtcloud-meta`）
 
@@ -14,7 +14,7 @@
 | 端位 | 目录 | 发布 | 出口 |
 |---|---|---|---|
 | site | `src/site` | `site/v*` | `https://meta.cloud.quanttide.com` |
-| lite | `src/lite` | `lite/v*` | 微信小程序（只读展示） |
+| lite | `src/lite` | `lite/v*` | `https://lite.meta.cloud.quanttide.com`（网页版只读展示） |
 | studio | `src/studio` | `studio/v*` | Flutter Web 工作台 |
 | cli | `src/cli` | `cli/v*` | 命令行 |
 | provider | `src/provider` | `provider/v*` | `https://api.quanttide.com/qtcloud-meta` |

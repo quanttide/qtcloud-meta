@@ -11,7 +11,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 | 端位 | 目录 | 现状 | 出口与文档 |
 |:--|:--|:--|:--|
 | site | `src/site` | 已上线（Vite + React + TS） | `https://meta.cloud.quanttide.com`，见 [site README](../../src/site/README.md) |
-| lite | `src/lite` | 已发版（Taro 4 + React + TS）；只读展示：首页 + 标准范畴 | 微信小程序，见 [lite README](../../src/lite/README.md) |
+| lite | `src/lite` | 已发版（Vite + React + TS）；只读展示：首页 + 标准范畴，数据读 `/categories` 接口 | 网页版只读站，见 [lite README](../../src/lite/README.md) |
 | studio | `src/studio` | 设计定稿，实现未开工（Flutter Web 工作台） | [studio 交互设计](studio.md)、[studio 数据读面](../api-references/studio.md)，见 [studio README](../../src/studio/README.md) |
 | cli | `src/cli` | 已发布 0.1.0-alpha.4；三条子命令可用 | 命令行，见 [CLI 文档](../../src/cli/docs/index.md) |
 | provider | `src/provider` | 已发布 `provider/v0.1.0-alpha.1`；骨架与身份回查（`/healthz`、`/version`、`/me`，经 `https://api.quanttide.com/qtcloud-meta`） | 见 [provider README](../../src/provider/README.md) |
@@ -29,8 +29,8 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 - `docs/dev-guide/cli.md` / `docs/api-references/cli.md`：命令行工程与子命令参考；
 - `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页），尚未开工；
 - `docs/api-references/studio.md`：只读工作台的数据读面（概览、实例、本体），尚未开工；
-- `docs/dev-guide/lite.md` / `docs/api-references/lite.md`：小程序工程与它消费的接口（接入改造点与微信域名前置）；
-- `src/lite/`：微信小程序，照子包惯例带自己的 README 与 CHANGELOG，发布 tag `lite/vX.Y.Z`；构建产物 `dist/` 不入库；
+- `docs/dev-guide/lite.md` / `docs/api-references/lite.md`：网页版只读站工程与它消费的接口；
+- `src/lite/`：网页版只读展示站（Vite + React + TS），带自己的 README 与 CHANGELOG，发布 tag `lite/vX.Y.Z`；构建产物 `dist/` 不入库；
 - `src/studio/`：工作台子包——README 指向设计文档，带自己的 CHANGELOG，发布 tag `studio/vX.Y.Z`；
 - `src/site/`：对外介绍页，发布 tag `site/vX.Y.Z`；
 - `src/provider/`：服务端（Go 单二进制 + FC 3.0），发布 tag `provider/vX.Y.Z`；

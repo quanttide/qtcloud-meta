@@ -7,6 +7,6 @@
 - 归属原则与详情工具带三规矩（安静、主行动唯一、靠右）；
 - **范畴维护页**：编辑机读表、保存、跑校准；增删改名只列「待回正本」，gallery 正本不代改。
 
-设计风格沿用 qtcloud-media-studio。范畴的读写分工：展示在 [lite](../lite/)（微信小程序，只读），维护在本工作台。
+设计风格沿用 qtcloud-media-studio。范畴的读写分工：展示在 [lite](../lite/)（网页版只读展示），维护在本工作台。
 
 版本与发布按子包惯例：tag `studio/vX.Y.Z`，版本见 [CHANGELOG.md](CHANGELOG.md)。

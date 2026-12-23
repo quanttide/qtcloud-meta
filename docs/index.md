@@ -26,5 +26,5 @@
 
 - [用户指南](user-guide/index.md)：从使用者角度走完主数据接入与范式分析两个过程。
 - [开发指南](dev-guide/index.md)：仓库现状、对象布局、本体文件规范、识别与合并流程、技术选型与日常维护任务。
-- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜草案）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（小程序工程与接入改造点）
-- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜草案）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）、[lite](api-references/lite.md)（小程序消费的接口与字段）
+- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜草案）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（网页版只读展示工程与数据层）
+- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜草案）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）、[lite](api-references/lite.md)（网页版只读站消费的接口与字段）

@@ -13,7 +13,7 @@ qtcloud-meta 是量潮元云的应用仓，五个端位并列在 `src/` 下。�
 | 端位 | 目录 | 标签 | 出口 |
 |---|---|---|---|
 | site | `src/site` | `site/v*` | `https://meta.cloud.quanttide.com` |
-| lite | `src/lite` | `lite/v*` | 微信小程序（只读展示） |
+| lite | `src/lite` | `lite/v*` | `https://lite.meta.cloud.quanttide.com`（网页版只读展示） |
 | studio | `src/studio` | `studio/v*` | Flutter Web 工作台 |
 | cli | `src/cli` | `cli/v*` | 命令行 |
 | provider | `src/provider` | `provider/v*` | `https://api.quanttide.com/qtcloud-meta` |

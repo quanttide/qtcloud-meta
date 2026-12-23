@@ -40,7 +40,7 @@ src/
 - `docs/index.md`：三层极简架构（L1 主数据 / L2 本体 / L3 范式）与现状
 - `docs/user-guide/index.md`、`docs/dev-guide/studio.md`：写入流程与工作台设计
 - `src/cli/README.md`、`src/cli/docs/`：真实命令与用法
-- `src/lite/README.md`：微信小程序只读展示
+- `src/lite/README.md`：网页版只读展示
 
 尚未实现的东西照实标注：本体写入（L2）只有方案、录入命令还没做；主数据写入（L1）暂缓，仅保留表结构定义；studio 工作台设计定稿、未开工。
 
