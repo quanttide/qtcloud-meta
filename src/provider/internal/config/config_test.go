@@ -1,0 +1,138 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// clearEnv 清掉本包认的环境变量，测试只看三段式本身。
+func clearEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{
+		"CONFIG_PATH",
+		"QTCLOUD_META_ADDR",
+		"QTCLOUD_META_API_BASE_URL",
+		"QTCLOUD_META_STORE_DRIVER",
+		"QTCLOUD_META_STORE_PATH",
+		"QTCLOUD_META_STORE_KEY",
+		"QTCLOUD_META_LOG_LEVEL",
+		"QTCLOUD_META_LOG_FORMAT",
+		"QTCLOUD_OSS_ENDPOINT",
+		"QTCLOUD_OSS_ACCESS_KEY_ID",
+		"QTCLOUD_OSS_ACCESS_KEY_SECRET",
+	} {
+		t.Setenv(key, "")
+	}
+}
+
+func writeConfig(t *testing.T, raw string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// 第一段：没人认领的项走默认值。
+func TestLoadDefaults(t *testing.T) {
+	clearEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := Defaults(); *cfg != *want {
+		t.Fatalf("默认配置 = %+v, want %+v", cfg, want)
+	}
+	if cfg.Addr != ":8080" || cfg.APIBaseURL != "https://api.quanttide.com" {
+		t.Fatalf("地址默认值不对：%+v", cfg)
+	}
+	if cfg.StoreDriver != "file" || cfg.StorePath != "data" {
+		t.Fatalf("存储默认值不对：%+v", cfg)
+	}
+}
+
+// 三段顺序：默认值 → CONFIG_PATH JSON → 环境变量逐项覆盖。
+func TestLoadThreeStageOrder(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CONFIG_PATH", writeConfig(t, `{"addr":":9090","store_path":"/data/from-json","log_level":"debug"}`))
+	t.Setenv("QTCLOUD_META_ADDR", ":7070")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Addr != ":7070" {
+		t.Fatalf("环境变量没盖过 JSON：addr = %q", cfg.Addr)
+	}
+	if cfg.StorePath != "/data/from-json" {
+		t.Fatalf("JSON 段没生效：store_path = %q", cfg.StorePath)
+	}
+	if cfg.LogLevel != "debug" {
+		t.Fatalf("JSON 段没生效：log_level = %q", cfg.LogLevel)
+	}
+	if cfg.StoreDriver != "file" || cfg.StoreKey != "meta.json" {
+		t.Fatalf("默认值段被抹掉：driver=%q key=%q", cfg.StoreDriver, cfg.StoreKey)
+	}
+}
+
+func TestLoadRejectsBadJSON(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CONFIG_PATH", writeConfig(t, `{"addr":`))
+
+	if _, err := Load(); err == nil {
+		t.Fatal("CONFIG_PATH 不合法要启动失败")
+	}
+}
+
+// oss 驱动缺凭证：启动失败，不给空默认、不静默降级到 file。
+func TestLoadRejectsOSSWithoutCredentials(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("QTCLOUD_META_STORE_DRIVER", "oss")
+	t.Setenv("QTCLOUD_META_STORE_PATH", "qtcloud-meta-provider")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("oss 缺凭证必须启动失败")
+	}
+}
+
+func TestLoadRejectsUnknownDriver(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("QTCLOUD_META_STORE_DRIVER", "memory")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("未知驱动要启动失败")
+	}
+}
+
+func TestLoadRejectsBadLogLevel(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("QTCLOUD_META_LOG_LEVEL", "verbose")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("未知日志级别要启动失败")
+	}
+}
+
+// AuthBase 必须经 toolkit 派生：<base>/qtcloud-auth，尾斜杠不拼双斜杠。
+func TestAuthBase(t *testing.T) {
+	clearEnv(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got, want := cfg.AuthBase(), "https://api.quanttide.com/qtcloud-auth"; got != want {
+		t.Fatalf("auth base = %q, want %q", got, want)
+	}
+
+	t.Setenv("QTCLOUD_META_API_BASE_URL", "http://127.0.0.1:9000/")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got, want := cfg.AuthBase(), "http://127.0.0.1:9000/qtcloud-auth"; got != want {
+		t.Fatalf("auth base = %q, want %q", got, want)
+	}
+}

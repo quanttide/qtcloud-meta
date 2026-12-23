@@ -1,0 +1,65 @@
+html {
+  scroll-behavior: smooth;
+}
+
+:root {
+  --bg: #0b0d14;
+  --panel: #121622;
+  --text: #f4f5fa;
+  --muted: #a0a6b7;
+  --line: rgba(255, 255, 255, 0.11);
+  --purple: #9b83ff;
+  --purple2: #6e55e8;
+  --max: 1180px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  line-height: 1.6;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(116, 89, 224, 0.17), transparent 43%),
+    linear-gradient(180deg, #0b0d14 0%, #0b0d14 68%, #101321 100%);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}
+
+code,
+pre {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

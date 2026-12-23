@@ -1,0 +1,69 @@
+# 部署 site：推送 site/* tag 时构建 Vite 静态站，上传 OSS 桶并刷新 CDN。
+# IaC 由本地 terraform apply 一次性建好（manifests/terraform，状态键
+# qtcloud-meta/terraform.tfstate；站点由工具仓的 aliyun-static-site 模块建：
+# 桶 + CDN + DNS + 私有回源 + SPA 回退 + https_force），workflow 不做 apply——
+# 照 qtcloud-devops 的 deploy-site.yml 惯例，发版流水线里跑 apply 会撞重复资源或缺 provider。
+# 所需 GitHub secrets（org 级）：ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET
+
+name: Deploy Site
+
+on:
+  push:
+    tags:
+      - 'site/**'
+
+concurrency:
+  group: deploy-qtcloud-meta-site
+  cancel-in-progress: false
+
+env:
+  OSS_BUCKET: qtcloud-meta-site
+  OSS_ENDPOINT: oss-cn-hangzhou.aliyuncs.com
+  CDN_DOMAIN: meta.cloud.quanttide.com
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build site
+        working-directory: src/site
+        run: |
+          npm ci && npm run lint && npm run build
+
+      - name: Setup ossutil
+        uses: manyuanrong/setup-ossutil@v3.0
+        with:
+          endpoint: ${{ env.OSS_ENDPOINT }}
+          access-key-id: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          access-key-secret: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+
+      - name: Upload to OSS（产物长缓存）
+        run: ossutil cp src/site/dist/ oss://${{ env.OSS_BUCKET }}/ -r -f --meta=Cache-Control:public,max-age=31536000
+
+      - name: Upload to OSS（入口文件 no-cache）
+        run: |
+          for f in index.html; do
+            ossutil cp "src/site/dist/${f}" "oss://${{ env.OSS_BUCKET }}/${f}" -f --meta=Cache-Control:no-cache
+          done
+
+      - name: Refresh CDN
+        run: |
+          pip install aliyun-python-sdk-cdn
+          python -c "
+          from aliyunsdkcore.client import AcsClient
+          from aliyunsdkcdn.request.v20180510.RefreshObjectCachesRequest import RefreshObjectCachesRequest
+          import os
+          cli = AcsClient(os.environ['ALIYUN_ACCESS_KEY_ID'], os.environ['ALIYUN_ACCESS_KEY_SECRET'], 'cn-hangzhou')
+          req = RefreshObjectCachesRequest()
+          req.set_ObjectPath('https://${{ env.CDN_DOMAIN }}/')
+          req.set_ObjectType('Directory')
+          cli.do_action_with_exception(req)
+          "
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
