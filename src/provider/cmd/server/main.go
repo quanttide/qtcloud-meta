@@ -1,9 +1,11 @@
-// qtcloud-meta provider：量潮元云的服务骨架与身份回查。
+// qtcloud-meta provider：量潮元云的数据面服务。
 //
-// 定位：本版只交付 config / store / 日志 / 优雅关闭与三个端点
-// （/healthz、/version、/me）。元云的数据面（范畴与范式）留到下一版。
+// 定位：本版交付 config / store / 日志 / 优雅关闭、三个骨架端点
+// （/healthz、/version、/me）与范畴只读端点（/categories、/categories/{name}）。
+// 主数据与本体 MVP 留到下一版。
 // 持久化只经 internal/store：file 给本地开发，oss 给生产（桶
-// qtcloud-meta-provider，私有）。
+// qtcloud-meta-provider，私有）。范畴对象启动时加载一次并缓存，
+// 读失败拒绝启动，请求时不再回源对象存储。
 package main
 
 import (
@@ -41,11 +43,27 @@ func main() {
 		slog.Error("初始化存储失败，拒绝启动", "err", err)
 		os.Exit(1)
 	}
-	_ = st // 本版还没有数据面读写；存储装配在此，下一版接上范畴与范式
+	_ = st // 主数据存储，下一版接主数据与本体 MVP
+
+	catsStore, err := store.New(store.Config{Driver: cfg.StoreDriver, Path: cfg.StorePath, Key: cfg.CategoriesKey})
+	if err != nil {
+		slog.Error("初始化范畴存储失败，拒绝启动", "err", err)
+		os.Exit(1)
+	}
+	cats, err := api.LoadCategories(catsStore)
+	if err != nil {
+		slog.Error("加载范畴数据失败，拒绝启动", "err", err)
+		os.Exit(1)
+	}
+	if cats == nil || !cats.Found() {
+		slog.Warn("范畴对象尚未上传，/categories 将返回 404", "key", cfg.CategoriesKey)
+	} else {
+		slog.Info("范畴数据已加载", "key", cfg.CategoriesKey)
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.Router(newIdentityClient(cfg)),
+		Handler:           api.Router(newIdentityClient(cfg), cats),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -65,6 +83,7 @@ func main() {
 		"version", version.Version,
 		"addr", cfg.Addr,
 		"store", cfg.StoreDriver,
+		"categories_key", cfg.CategoriesKey,
 		"auth", cfg.AuthBase(),
 	)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

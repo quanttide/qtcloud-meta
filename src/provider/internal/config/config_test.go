@@ -16,6 +16,7 @@ func clearEnv(t *testing.T) {
 		"QTCLOUD_META_STORE_DRIVER",
 		"QTCLOUD_META_STORE_PATH",
 		"QTCLOUD_META_STORE_KEY",
+		"QTCLOUD_META_CATEGORIES_KEY",
 		"QTCLOUD_META_LOG_LEVEL",
 		"QTCLOUD_META_LOG_FORMAT",
 		"QTCLOUD_OSS_ENDPOINT",
@@ -51,6 +52,37 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.StoreDriver != "file" || cfg.StorePath != "data" {
 		t.Fatalf("存储默认值不对：%+v", cfg)
+	}
+	if cfg.CategoriesKey != "categories.json" {
+		t.Fatalf("范畴对象键默认值 = %q, want categories.json", cfg.CategoriesKey)
+	}
+}
+
+// 范畴对象键：JSON 段可覆盖，环境变量覆盖 JSON，空值被拒。
+func TestCategoriesKeyConfig(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CONFIG_PATH", writeConfig(t, `{"categories_key":"from-json.json"}`))
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.CategoriesKey != "from-json.json" {
+		t.Fatalf("JSON 段没生效：categories_key = %q", cfg.CategoriesKey)
+	}
+
+	t.Setenv("QTCLOUD_META_CATEGORIES_KEY", "from-env.json")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.CategoriesKey != "from-env.json" {
+		t.Fatalf("环境变量没盖过 JSON：categories_key = %q", cfg.CategoriesKey)
+	}
+
+	clearEnv(t)
+	t.Setenv("CONFIG_PATH", writeConfig(t, `{"categories_key":""}`))
+	if _, err := Load(); err == nil {
+		t.Fatal("范畴对象键为空要启动失败")
 	}
 }
 

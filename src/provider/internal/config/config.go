@@ -32,6 +32,9 @@ type Config struct {
 	StorePath   string `json:"store_path"`
 	StoreKey    string `json:"store_key"`
 
+	// CategoriesKey 是标准范畴对象的键，与主数据共用同一驱动与路径
+	CategoriesKey string `json:"categories_key"`
+
 	// 对象存储连接信息（仅 oss 驱动需要，缺了启动失败）
 	OSSEndpoint        string `json:"oss_endpoint"`
 	OSSAccessKeyID     string `json:"oss_access_key_id"`
@@ -45,14 +48,15 @@ type Config struct {
 // Defaults 不读环境的默认值，测试与构建用。
 func Defaults() *Config {
 	return &Config{
-		Addr:        ":8080",
-		APIBaseURL:  "https://api.quanttide.com",
-		StoreDriver: "file",
-		StorePath:   "data",
-		StoreKey:    "meta.json",
-		OSSEndpoint: "oss-cn-hangzhou.aliyuncs.com",
-		LogLevel:    "info",
-		LogFormat:   "text",
+		Addr:          ":8080",
+		APIBaseURL:    "https://api.quanttide.com",
+		StoreDriver:   "file",
+		StorePath:     "data",
+		StoreKey:      "meta.json",
+		CategoriesKey: "categories.json",
+		OSSEndpoint:   "oss-cn-hangzhou.aliyuncs.com",
+		LogLevel:      "info",
+		LogFormat:     "text",
 	}
 }
 
@@ -84,6 +88,7 @@ func overlayEnv(cfg *Config) {
 	set(&cfg.StoreDriver, "QTCLOUD_META_STORE_DRIVER")
 	set(&cfg.StorePath, "QTCLOUD_META_STORE_PATH")
 	set(&cfg.StoreKey, "QTCLOUD_META_STORE_KEY")
+	set(&cfg.CategoriesKey, "QTCLOUD_META_CATEGORIES_KEY")
 	set(&cfg.OSSEndpoint, "QTCLOUD_OSS_ENDPOINT")
 	set(&cfg.OSSAccessKeyID, "QTCLOUD_OSS_ACCESS_KEY_ID")
 	set(&cfg.OSSAccessKeySecret, "QTCLOUD_OSS_ACCESS_KEY_SECRET")
@@ -104,6 +109,9 @@ func (c *Config) AuthBase() string { return identity.AuthBaseURL(c.APIBaseURL) }
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Addr) == "" {
 		return errors.New("监听地址为空（QTCLOUD_META_ADDR）")
+	}
+	if strings.TrimSpace(c.CategoriesKey) == "" {
+		return errors.New("范畴对象键为空（QTCLOUD_META_CATEGORIES_KEY）")
 	}
 	switch c.StoreDriver {
 	case "file":

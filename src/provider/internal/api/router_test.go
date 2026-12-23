@@ -47,13 +47,20 @@ func startMockAuth(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// newTestServer 返回被测 provider 与 mock 身份云的地址。
+// newTestServer 返回被测 provider 与 mock 身份云的地址（带 testdata 范畴数据）。
 func newTestServer(t *testing.T) (*httptest.Server, string) {
+	t.Helper()
+	cats, _ := loadTestCategories(t)
+	return newTestServerWithCategories(t, cats)
+}
+
+// newTestServerWithCategories 同 newTestServer，但注入指定的范畴数据。
+func newTestServerWithCategories(t *testing.T, cats *Categories) (*httptest.Server, string) {
 	t.Helper()
 	up := startMockAuth(t)
 	auth := identity.New(up.URL + "/qtcloud-auth")
 	auth.HTTPClient = &http.Client{Timeout: 15 * time.Second}
-	srv := httptest.NewServer(Router(auth))
+	srv := httptest.NewServer(Router(auth, cats))
 	t.Cleanup(srv.Close)
 	return srv, up.URL
 }
@@ -243,7 +250,8 @@ func TestMeMapsUpstreamFailuresTo502(t *testing.T) {
 
 		auth := identity.New(deadURL + "/qtcloud-auth")
 		auth.HTTPClient = &http.Client{Timeout: 200 * time.Millisecond}
-		provider := httptest.NewServer(Router(auth))
+		cats, _ := loadTestCategories(t)
+		provider := httptest.NewServer(Router(auth, cats))
 		t.Cleanup(provider.Close)
 
 		resp := getMe(t, provider.URL, "Bearer ok")

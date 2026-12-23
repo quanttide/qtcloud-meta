@@ -1,0 +1,66 @@
+{
+  "source": "元工程案例集《量潮标准范畴》（docs/gallery/metaphysics/category/index.md）",
+  "updatedAt": "2026-12-24",
+  "grids": [
+    {
+      "name": "statement",
+      "title": "陈述型记忆",
+      "rowDim": "时间",
+      "colDim": "类型",
+      "rows": ["过去", "现在", "未来"],
+      "cols": ["事件类", "语义类", "自我类"],
+      "cells": [
+        [
+          { "name": "Report", "label": "报告" },
+          { "name": "Library", "label": "图书馆" },
+          { "name": "History", "label": "历史" }
+        ],
+        [
+          { "name": "Journal", "label": "日志" },
+          { "name": "Profile", "label": "档案" },
+          { "name": "Brochure", "label": "宣传册" }
+        ],
+        [
+          { "name": "Roadmap", "label": "路线图" },
+          { "name": "Insight", "label": "洞察" },
+          { "name": "Intention", "label": "愿景" }
+        ]
+      ]
+    },
+    {
+      "name": "procedural",
+      "title": "程序型记忆",
+      "rowDim": "约束力",
+      "colDim": "消费对象",
+      "rows": ["宪法", "法律", "法理"],
+      "cols": ["规则", "建模", "应用"],
+      "cells": [
+        [
+          { "name": "Bylaw", "label": "章程" },
+          { "name": "Specification", "label": "工程标准" },
+          { "name": "Toolkit", "label": "标准库" }
+        ],
+        [
+          { "name": "Handbook", "label": "手册" },
+          { "name": "Gallery", "label": "案例" },
+          { "name": "Platform", "label": "平台" }
+        ],
+        [
+          { "name": "Tutorial", "label": "教程" },
+          { "name": "Essay", "label": "论文" },
+          { "name": "Laboratory", "label": "实验室" }
+        ]
+      ]
+    }
+  ],
+  "ungridded": [
+    {
+      "cell": { "name": "Context", "label": "上下文" },
+      "role": "九宫格的默认入口：观察与约束从这里进入"
+    },
+    {
+      "cell": { "name": "Archive", "label": "归档" },
+      "role": "过时资产的备份出口：持久化存储与可追溯"
+    }
+  ]
+}

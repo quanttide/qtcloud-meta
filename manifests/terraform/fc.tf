@@ -52,6 +52,7 @@ resource "alicloud_fcv3_function" "this" {
     QTCLOUD_META_STORE_DRIVER    = "oss"
     QTCLOUD_META_STORE_PATH      = alicloud_oss_bucket.data.bucket
     QTCLOUD_META_STORE_KEY       = "metadata.json"
+    QTCLOUD_META_CATEGORIES_KEY  = "categories.json"
     QTCLOUD_META_LOG_FORMAT      = "json"
     QTCLOUD_OSS_ENDPOINT         = var.oss_endpoint
     QTCLOUD_OSS_ACCESS_KEY_ID    = var.oss_access_key_id

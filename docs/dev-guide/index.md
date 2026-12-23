@@ -29,6 +29,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 - `docs/dev-guide/cli.md` / `docs/api-references/cli.md`：命令行工程与子命令参考；
 - `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页），尚未开工；
 - `docs/api-references/studio.md`：只读工作台的数据读面（概览、实例、本体），尚未开工；
+- `docs/dev-guide/lite.md` / `docs/api-references/lite.md`：小程序工程与它消费的接口（接入改造点与微信域名前置）；
 - `src/lite/`：微信小程序，照子包惯例带自己的 README 与 CHANGELOG，发布 tag `lite/vX.Y.Z`；构建产物 `dist/` 不入库；
 - `src/studio/`：工作台子包——README 指向设计文档，带自己的 CHANGELOG，发布 tag `studio/vX.Y.Z`；
 - `src/site/`：对外介绍页，发布 tag `site/vX.Y.Z`；

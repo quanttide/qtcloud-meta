@@ -10,6 +10,15 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-alpha.2] - 2026-12-24
+
+### Added
+
+- 两个只读端点（直挂根路径，公开、不校验身份）：`GET /categories` 原样返回桶内 `categories.json` 对象（grids 2 个、cells 共 18、ungridded 2；对象不存在回 404 `not_found`）；`GET /categories/{name}` 返回单条范畴，`name` 大小写不敏感，格内范畴返回 `{"name","label","grid","gridTitle","row","col"}`，不占格范畴返回 `{"name","label","ungridded":true,"role"}`，查不到回 404 `not_found`。
+- 第二份对象配置 `CategoriesKey`（JSON `categories_key`，环境变量 `QTCLOUD_META_CATEGORIES_KEY`，默认 `categories.json`）；启动时用同一 Driver/Path、不同 Key 建第二个 store。
+- 启动语义：范畴对象启动时 `Load` 一次并缓存，请求时不再回源对象存储；`Load` 返回 error（鉴权、网络、桶不存在、本地读失败）拒绝启动，不给空默认、不降级；`found=false`（对象尚未上传）允许启动，其余端点照常，两个范畴端点回 404 `not_found`。
+- 测试：`internal/api` 覆盖 `/categories` 与 testdata 逐字段相等、cells 计数、`/categories/{name}` 格内/不占格/大小写/404、空数据 404 且 `/healthz` 200、Load 报错与非法 JSON 上抛、启动只 Load 一次不随请求回源；`internal/config` 覆盖 `categories_key` 默认/JSON/环境变量/空值拒绝；`cmd/server` 覆盖启动路径 Load 失败拒绝启动与 found=false 放行。
+
 ## [provider/v0.1.0-alpha.1] - 2026-12-23
 
 ### Added
