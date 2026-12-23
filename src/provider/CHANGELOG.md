@@ -10,6 +10,14 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-alpha.3] - 2026-12-24
+
+### Added
+
+- CORS：`WithCORS` 中间件包住全部路由——允许任意来源跨域读（`Access-Control-Allow-Origin: *`，
+  放行 `Content-Type` / `Authorization`，预检 `OPTIONS` 回 204）。lite 网页版
+  （`https://lite.meta.cloud.quanttide.com`）与服务不同源，前端直接 fetch 需要它。
+
 ## [provider/v0.1.0-alpha.2] - 2026-12-24
 
 ### Added

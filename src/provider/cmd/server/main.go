@@ -63,7 +63,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.Router(newIdentityClient(cfg), cats),
+		Handler:           api.WithCORS(api.Router(newIdentityClient(cfg), cats)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
