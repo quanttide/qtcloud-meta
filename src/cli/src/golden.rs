@@ -1,7 +1,8 @@
 //! 黄金记录校验：读本地黄金记录 JSON，按本体逐条核字段与来源。
 //!
 //! `qtcloud-meta golden validate <黄金记录.json…>` 只做本地计算与校验，不提交、
-//! 不联网、不写对象存储——命令行不提供提交命令。校验口径对齐 provider 规格
+//! 不联网、不写对象存储；提交走 `qtcloud-meta golden create`（POST 到 provider，
+//! 校验与合并由服务端处理）。校验口径对齐 provider 规格
 //! 第 5.2 节的黄金记录形状与第 4 节的本体子集：
 //!
 //! - `mdm_id` 必填，形如 `MDM-C-{6位数字}`；
@@ -585,7 +586,8 @@ pub fn build_report(
             )
         },
         "不合规项按规则、字段、原因逐条列在下面；改黄金记录后复跑即接上。".to_string(),
-        "校验只读本地黄金记录，不提交、不写入对象存储——命令行不提供提交命令。".to_string(),
+        "校验只读本地黄金记录，不提交、不写入对象存储；提交用 golden create，处理后由服务端完成。"
+            .to_string(),
     ];
     if failed > 0 {
         conclusion.push(

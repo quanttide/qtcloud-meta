@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0-beta.4] - 2026-12-24
+
+### 新增
+
+- `golden create <待判数据.json...>`：黄金记录提交子命令，读本地待判数据（一条对象、数组或目录里全部 `.json`，每条 `{source_sys, source_id, data}`），逐条 `POST <基址>/golden` 带 `Authorization: Bearer` 身份云令牌；逐条打印服务端结果（`mdm_id` + `created` / `merged`，或错误 `code` / `message`）并汇总，任何一条失败退出码 1。**提交后处理在服务端完成**：校验、合并、进隔离与索引都在 provider，客户端不做本体校验、不直写对象存储
+- 认证与基址与 `whoami` 共用：基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`），令牌取共享凭据文件里键为 `<网关基址>/qtcloud-auth` 的那一节（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`）；无令牌直接报错并指去 `qtcloud-auth login`，不发请求、不自动登录
+- 共用层：`whoami.rs` 抽出 `http_client()`，`golden create` 与 `whoami` 共用凭据读取、错误体解析与 HTTP 客户端
+- 测试：黄金记录提交单元 2 条（对象/数组/目录展开与失败项、201 响应解析）与进程级 6 条（本机 `TcpListener` 假网关：带 Bearer `POST /golden` 与 created/merged 汇总、400 错误体、401 错误体、无令牌不发请求、目录多文件逐个提交、基址环境变量拼路径）
+
+### 变更
+
+- `golden validate` 报告结论改口径：只读本地校验、提交用 `golden create`（处理后由服务端完成）
+- 文档同步：`docs/api-references/cli.md` 新增 `golden create` 节（参数、提交形态、认证、退出码、示例与错误表，写清提交后处理在服务端完成，后续节顺延）；`docs/dev-guide/cli.md` 同步模块、依赖、调用链与边界；`src/cli/README.md` 同步用法；`ROADMAP.md` 同步本版
+- 版本升 `0.1.0-beta.4`
+
 ## [0.1.0-beta.3] - 2026-12-24
 
 ### 移除

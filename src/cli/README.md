@@ -1,6 +1,6 @@
 # qtcloud-meta CLI
 
-量潮元数据命令行，系统的元认知工具：写资料的 AI 没有连续的记忆，概念容易不一致，它把「什么算一致」立成概念体系，拿去照系统写下的资料。出五份报告：范式内看这套结构自不自洽、能不能复合出新关系；范式间看两个范式之间怎么走映射、缺什么规则；属性校准看字段用法合不合标准；本体校验看一份本体是否落在 provider 规格第 4 节的本体子集内；黄金记录校验按本体与规格第 5.2 节逐条核本地黄金记录。另有 `whoami` 只读查 qtcloud-auth 账号。报告只出事实，判断由拿报告的一侧做。
+量潮元数据命令行，系统的元认知工具：写资料的 AI 没有连续的记忆，概念容易不一致，它把「什么算一致」立成概念体系，拿去照系统写下的资料。出五份报告：范式内看这套结构自不自洽、能不能复合出新关系；范式间看两个范式之间怎么走映射、缺什么规则；属性校准看字段用法合不合标准；本体校验看一份本体是否落在 provider 规格第 4 节的本体子集内；黄金记录校验按本体与规格第 5.2 节逐条核本地黄金记录。`golden create` 把待判数据逐条提交到 provider `/golden`（提交后的校验、合并、进隔离与索引在服务端完成），`whoami` 只读查 qtcloud-auth 账号。报告只出事实，判断由拿报告的一侧做。
 
 ## 安装
 
@@ -16,6 +16,7 @@ qtcloud-meta paradigm between <源范式> <目标范式> [--format md|json] [--o
 qtcloud-meta property calibrate <YAML文件...> [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta ontology validate  <本体文件...>  [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta golden validate    <黄金记录.json...> [--ontology <本体.yaml>] [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta golden create      <待判数据.json...>
 qtcloud-meta whoami
 ```
 
@@ -32,7 +33,9 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 
 本体校验按 `docs/dev-guide/provider.md` 第 4 节的本体子集逐项核（`examples/ontology/customer.yaml` 为样例）：实体、识别字段、`on_conflict`、属性类型与约束逐条判，不合规项列规则、字段与原因，合规则交代解析出的实体、识别字段、属性清单与约束。
 
-黄金记录校验按 `docs/dev-guide/provider.md` 第 5.2 节的黄金记录字段与第 4 节的本体子集逐条核本地 JSON（一条对象、数组或目录里的 `.json`）：`mdm_id` 形如 `MDM-C-{6位数字}`，属性同层按本体核必填／类型／枚举／`pattern`／两条白名单约束，`sources[]` 每项 `sys`／`id` 安全字符且 `synced_at` 为 RFC3339，`updated_at` 为 RFC3339；本体默认 `examples/ontology/customer.yaml`，可用 `--ontology` 换。不合规项逐条列规则、字段、原因，`--strict` 转非零退出。本命令只读本地，不提交、不联网——命令行不提供提交命令。
+黄金记录校验按 `docs/dev-guide/provider.md` 第 5.2 节的黄金记录字段与第 4 节的本体子集逐条核本地 JSON（一条对象、数组或目录里的 `.json`）：`mdm_id` 形如 `MDM-C-{6位数字}`，属性同层按本体核必填／类型／枚举／`pattern`／两条白名单约束，`sources[]` 每项 `sys`／`id` 安全字符且 `synced_at` 为 RFC3339，`updated_at` 为 RFC3339；本体默认 `examples/ontology/customer.yaml`，可用 `--ontology` 换。不合规项逐条列规则、字段、原因，`--strict` 转非零退出。本命令只读本地，不提交、不联网；要提交待判数据用 `golden create`。
+
+黄金记录提交走 `golden create <待判数据.json...>`：读本地待判数据（一条对象、数组或目录里的 `.json`，每条含 `source_sys`／`source_id`／`data`），逐条 `POST <基址>/golden` 带身份云令牌，逐条打印服务端结果（`mdm_id` + `created`／`merged`，或错误 `code`／`message`）与汇总；任何一条失败退出 1。**提交后处理在服务端完成**：校验、合并、进隔离与索引都在 provider，客户端只负责提交与转报结果。基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`）；令牌取共享凭据文件里键为 `<网关基址>/qtcloud-auth` 的那一节，与 `whoami` 共用凭据读取与 HTTP 客户端，没有令牌直接报错并指去 `qtcloud-auth login`，不发请求、不自动登录。
 
 账号查询按量潮凭据惯例走 `whoami`：从 `QTCLOUD_CREDENTIALS`（默认 `~/.config/quanttide/credentials.json`）按身份云地址键（网关基址去尾斜杠 + `/qtcloud-auth`）取令牌，只读 `GET <基址>/me`（基址取 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`），打印返回的账号 JSON；没有令牌直接报错并指去 `qtcloud-auth login`，不自动登录。
 
@@ -42,7 +45,7 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 
 ## 依赖
 
-范式底座是 [lau-category-theory](https://crates.io/crates/lau-category-theory) 0.1.0（MIT），本体与报告的序列化用 serde 系；`whoami` 的 HTTP 客户端用 reqwest（rustls）。
+范式底座是 [lau-category-theory](https://crates.io/crates/lau-category-theory) 0.1.0（MIT），本体与报告的序列化用 serde 系；`whoami` 与 `golden create` 的 HTTP 客户端用 reqwest（rustls）。
 
 ## 许可
 

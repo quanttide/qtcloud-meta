@@ -2,9 +2,9 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.0-beta.3；四条分析/本体校验命令，外加 `golden validate` 黄金记录校验与 `whoami` 账号查询可用；不提供提交或写入命令
-接口类型 本地命令行；分析与校验命令纯本地计算，不请求 provider；`whoami` 只读查网关 `/me`（不写、不提交）
-事实源 `src/cli/src/main.rs`、`src/cli/src/golden.rs`、`src/cli/src/whoami.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
+状态 已实现并发布 0.1.0-beta.4；四条分析/本体校验命令，外加 `golden validate` 黄金记录校验、`golden create` 黄金记录提交与 `whoami` 账号查询可用；提交后的校验、合并、进隔离与索引都在服务端完成
+接口类型 本地命令行；分析与 `golden validate` 纯本地计算；`golden create` 逐条 `POST` 网关 `/golden` 提交待判数据；`whoami` 只读查网关 `/me`
+事实源 `src/cli/src/main.rs`、`src/cli/src/golden.rs`、`src/cli/src/golden_create.rs`、`src/cli/src/whoami.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应开发指南 [dev-guide/cli.md](../dev-guide/cli.md)
 
 本文按同目录 `provider.md` 的形状写：基础约定、子命令表、输入格式、报告字段、开关语义与错误表。包内 `src/cli/docs/api-references/index.md` 与 `src/cli/docs/user-guide/` 是现行用法篇；两边不一致时以 `src/cli/src/` 代码为准。
@@ -13,13 +13,14 @@
 
 1. 定位与边界
 
-· 纯本地计算：分析命令只读本地 YAML 表（或编译进二进制的内置快照）与命令行列出的 YAML 文件，不请求 provider、不联网、不调 LLM。
-· 只读、只出报告：分析命令不写任何表，不做裁决；判断由拿报告的一侧做。
-· 资源名只认本体、黄金记录这类原始建模资源（`ontology`、`golden`、`mapping`、`quarantine`、`counter`）；命令行不提供提交命令。
+· 纯本地计算：分析命令与 `golden validate` 只读本地 YAML 表（或编译进二进制的内置快照）与命令行给出的文件，不请求 provider、不联网、不调 LLM。
+· 只出事实不做裁决：分析与校验命令不写任何表，只出报告；判断由拿报告的一侧做。
+· 资源名只认本体、黄金记录这类原始建模资源（`ontology`、`golden`、`mapping`、`quarantine`、`counter`）；CRUD 动作词用 REST 五词 `list` / `get` / `create` / `update` / `delete`，非 CRUD 的处理保留原动词（`validate`、`within`、`between`、`calibrate`）。
 · 黄金记录校验：`golden validate` 只读本地黄金记录 JSON 与本体，按 `docs/dev-guide/provider.md` 第 5.2 节黄金记录字段与第 4 节本体子集逐条校验，不提交、不联网、不写对象存储。
+· 黄金记录提交：`golden create` 读本地待判数据 JSON（`source_sys` / `source_id` / `data`），逐条 `POST <基址>/golden` 带身份云令牌，逐条打印服务端结果（`mdm_id` + `created` / `merged`）并汇总。**提交后处理在服务端完成**：校验不过回 400，合并与进隔离（隔离区记录的来源与原因）由 provider 定义，客户端只转发与汇总。
 · 账号查询：`whoami` 按量潮凭据惯例从共享凭据文件取令牌，只读 `GET <基址>/me` 打印账号 JSON；不做登录、不自动签发令牌。
-· 已实现六条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）、`golden validate`（黄金记录校验）、`whoami`（账号查询）。
-· 未实现（照实注明）：提交与写入命令（命令行不提供）；本体文件写入命令（录入、审批、写回本体只有方案）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
+· 已实现七条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）、`golden validate`（黄金记录校验）、`golden create`（黄金记录提交）、`whoami`（账号查询）。
+· 未实现（照实注明）：本体文件写入命令（录入、审批、写回本体只有方案）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
 · 表装载：从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`，找到读文件，找不到回落内置快照；报告装载步注明来源（`文件 <路径>` 或 `内置快照（当前目录向上未找到表目录）`）。
 
 —
@@ -48,14 +49,15 @@ qtcloud-meta paradigm between <源范式> <目标范式>     [--format md|json] 
 qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta ontology validate <本体文件...>         [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta golden validate <黄金记录.json...>     [--ontology <本体.yaml>] [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta golden create <待判数据.json...>
 qtcloud-meta whoami
 ```
 
 2.3 输出与退出码
 
-· 标准输出：分析/校验命令成功时把报告打印到 stdout（Markdown 或 JSON）；`--out` 给路径时把报告文本写入文件、不打 stdout。`whoami` 成功时打印服务端返回的账号 JSON。
+· 标准输出：分析/校验命令成功时把报告打印到 stdout（Markdown 或 JSON）；`--out` 给路径时把报告文本写入文件、不打 stdout。`golden create` 逐条打印提交结果并打印汇总。`whoami` 成功时打印服务端返回的账号 JSON。
 · 错误输出：运行错误向 stderr 打一行「错误：{message}」。
-· 退出码：`0` 成功；`1` 运行错误（含未注册范式、格式未知、读写失败、`--strict` 命中失败、`whoami` 取令牌失败或 HTTP 非成功状态）；参数缺失或未知参数由 clap 自行报错退出（非 0）。
+· 退出码：`0` 成功；`1` 运行错误（含未注册范式、格式未知、读写失败、`--strict` 命中失败、`golden create` 任一条提交失败、`whoami` 取令牌失败或 HTTP 非成功状态）；参数缺失或未知参数由 clap 自行报错退出（非 0）。
 · JSON 出口是同一份报告数据的 `serde_json::to_string_pretty`，末尾补一个换行；与 Markdown 同源，不各算一遍。
 
 2.4 输入与表位置
@@ -68,7 +70,8 @@ qtcloud-meta whoami
 | 校准目标 | 命令行列出的 YAML 文件（一个以上） | 是 | 逐键走查；标准表自身被跳过 |
 | 本体子集 | 命令行列出的本体 YAML（如 `examples/ontology/customer.yaml`） | 是 | 按 provider 规格第 4 节逐项核 |
 | 黄金记录 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `golden validate` 按本体与字段规则逐条校验，不提交；默认本体 `examples/ontology/customer.yaml` |
-| 凭据 | `QTCLOUD_CREDENTIALS` 或 `~/.config/quanttide/credentials.json` | 否（`whoami` 需要对应节） | 键为网关基址去尾斜杠 + `/qtcloud-auth`，条目 `{token,name,created_at}`，`token` 形如 `qtpat_` |
+| 待判数据 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `golden create` 逐条提交；每条对象含 `source_sys`、`source_id`、`data`（服务端按本体校验与处理） |
+| 凭据 | `QTCLOUD_CREDENTIALS` 或 `~/.config/quanttide/credentials.json` | 否（`whoami` 与 `golden create` 需要对应节） | 键为网关基址去尾斜杠 + `/qtcloud-auth`，条目 `{token,name,created_at}`，`token` 形如 `qtpat_` |
 
 内置快照：三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`；三张映射表 `qtcloud-code-cli--qtcloud-work-cli`、`qtcloud-work-cli--qtcloud-meta-cli-category`、`qtcloud-meta-cli-category--qtcloud-code-cli`；一份标准表。
 
@@ -83,6 +86,7 @@ qtcloud-meta whoami
 | `property calibrate <FILE...>` | 属性校准：字段用法对标准属性表逐条核 | 至少一个 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 属性校准报告（md/json） | 0；错误或 strict 失败 1 |
 | `ontology validate <FILE...>` | 本体校验：按 provider 规格第 4 节的本体子集逐项核 | 至少一个本体 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 本体校验报告（md/json） | 0；错误或 strict 失败 1 |
 | `golden validate <FILE...>` | 黄金记录校验：按本体与规格第 5.2 节黄金记录字段逐项核 | 至少一个黄金记录 JSON 文件或目录 | `--ontology` 默认 `examples/ontology/customer.yaml`；`--format` 默认 `md`；`--out`；`--strict` | 黄金记录校验报告（md/json） | 0；错误或 strict 失败 1 |
+| `golden create <FILE...>` | 黄金记录提交：待判数据逐条 `POST` 到 provider `/golden` | 至少一个待判数据 JSON 文件或目录 | 无（基址取环境变量） | 逐条结果（`mdm_id` + `created`/`merged` 或错误）与汇总 | 0；任一条失败或认证/网络错误 1 |
 | `whoami` | 账号查询：按凭据惯例取令牌查网关 `/me` | 无 | 无 | 账号 JSON | 0；取令牌失败或 HTTP 非成功 1 |
 
 —
@@ -313,7 +317,7 @@ JSON 字段：`category`（单文件为文件路径，多文件为「N 个本体
 4. `updated_at`：必填且为 RFC3339 形。
 5. 本体来源：默认 `examples/ontology/customer.yaml`，可用 `--ontology <本体.yaml>` 指定；本体先用 `ontology validate` 同口径自检，不合规直接报错。
 
-· 不合规项逐条给规则、字段、原因；本命令只读本地文件，不提交、不联网、不写对象存储；命令行不提供提交命令。
+· 不合规项逐条给规则、字段、原因；本命令只读本地文件，不提交、不联网、不写对象存储；要提交待判数据用 `golden create`，校验、合并与进隔离在服务端完成。
 
 8.3 报告
 
@@ -343,21 +347,75 @@ JSON 字段：`category`（单输入为文件路径，多输入为「N 个黄金
 
 —
 
-9. `whoami`
+9. `golden create`
 
 9.1 参数
 
-无位置参数与开关：`qtcloud-meta whoami`。
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|:--|:--|:--|:--|:--|
+| `files` | 位置参数（一个或多个） | 是 | — | 待判数据 JSON 文件（对象或数组）或目录（读目录内全部 `.json`，按文件名排序），值名 `FILE` |
 
-9.2 行为
+无 `--format` / `--out` / `--strict`：逐条结果与汇总直接打印到 stdout。
 
-1. 网关基址取 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`（与 lite 同一口径）。
-2. 取令牌：凭据文件 `QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`；按身份云地址分节，键 = 网关基址去尾斜杠 + `/qtcloud-auth`，条目 `{token,name,created_at}`，`token` 形如 `qtpat_`。只读账号查询，不自建登录、不自动签发令牌。
-3. 没有凭据文件、没有该节或令牌为空：直接报错并说明先跑 `qtcloud-auth login` 签发令牌，不发送请求。
-4. 有令牌：`GET <基址>/me`，请求头 `Authorization: Bearer <token>`；成功打印服务端返回的账号 JSON；401/502 等非成功状态按服务端错误体 `{"error":{"code","message"}}` 打印 `HTTP <状态码>：<code>：<message>`（取不到错误体则原样或「（无响应体）」），退出码 1。
+9.2 提交形态
+
+1. 每条待判数据是一个 JSON 对象：`{"source_sys": "<来源系统>", "source_id": "<来源标识>", "data": {…}}`；`data` 是实体属性。
+2. 请求：`POST <基址>/golden`，`Content-Type: application/json`，请求体为该条待判数据原样 JSON，请求头 `Authorization` 带 `Bearer <token>`。
+3. 响应：成功为 `201`，响应体 `{"mdm_id":"MDM-C-…","action":"created|merged"}`；校验不过 `400`，错误体 `{"error":{"code":"…","message":"…"}}`；`401` / `502` 照身份云码表。
+4. 客户端不在本地做本体或属性校验，也不做合并判断：**提交后处理在服务端完成**——校验、合并（`created` / `merged`）、进隔离与索引都在 provider 处理；客户端只负责逐个提交、转报服务端结果并汇总。
+5. 认证与基址与 `whoami` 完全一致：基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`），令牌取共享凭据文件里键为 `<网关基址>/qtcloud-auth` 的那一节（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`）。没有令牌直接报错并指去 `qtcloud-auth login`，不发任何请求、不自动登录。
+6. 逐条打印：成功打 `{标签}：{mdm_id}：{created|merged}`；失败打 `{标签}：失败：HTTP <状态码>：<code>：<message>`（本地 JSON 解析失败、空数组、非对象、响应体缺字段也在这一行报出）。全部条目处理完后打一行汇总：`汇总：共 N 条，成功 S（created C，merged M），失败 F`。
+7. 任何一条失败（含本地解析失败、网络失败、非成功状态或响应体缺 `mdm_id`/`action`）返回错误「有 F 条黄金记录提交失败」，退出码 1；其余条目仍继续逐条处理。
 
 9.3 环境变量与退出码
 
+| 环境变量 | 默认 | 说明 |
+|:--|:--|:--|
+| `QTCLOUD_META_API_BASE_URL` | `https://api.quanttide.com/qtcloud-meta` | 网关基址；去尾斜杠后拼 `/golden`，同时决定凭据节键 |
+| `QTCLOUD_CREDENTIALS` | `~/.config/quanttide/credentials.json` | 共享凭据文件路径（与 `whoami` 共用） |
+
+| 退出码 | 含义 |
+|:--|:--|
+| `0` | 所有条目提交成功（`created` / `merged`） |
+| `1` | 任一条失败、无令牌/无该节、网络错误、读文件失败或目录无 `.json`；stderr 打「错误：{message}」 |
+
+9.4 示例
+
+```bash
+export QTCLOUD_META_API_BASE_URL=https://api.quanttide.com/qtcloud-meta
+qtcloud-meta golden create ./pending/customer.json
+```
+
+```text
+./pending/customer.json[0]：MDM-C-000123：created
+./pending/customer.json[1]：MDM-C-000124：merged
+汇总：共 2 条，成功 2（created 1，merged 1），失败 0
+```
+
+失败时：
+
+```text
+./pending/customer.json：失败：HTTP 400：VALIDATION_FAILED：缺少 source_sys
+汇总：共 1 条，成功 0（created 0，merged 0），失败 1
+```
+
+stderr：`错误：有 1 条黄金记录提交失败`，退出码 1。
+
+—
+
+10. `whoami`
+
+10.1 参数
+
+无位置参数与开关：`qtcloud-meta whoami`。
+
+10.2 行为
+1. 网关基址取 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`（与 lite 同一口径）。
+2. 取令牌：凭据文件 `QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`；按身份云地址分节，键 = 网关基址去尾斜杠 + `/qtcloud-auth`，条目 `{token,name,created_at}`，`token` 形如 `qtpat_`。只读账号查询，不自建登录、不自动签发令牌。
+3. 没有凭据文件、没有该节或令牌为空：直接报错并说明先跑 `qtcloud-auth login` 签发令牌，不发送请求。
+4. 有令牌：`GET <基址>/me`，请求头 `Authorization` 带 `Bearer <token>`，成功打印返回的账号 JSON；401/502 等非成功状态按服务端错误体 `{"error":{"code","message"}}` 打印 `HTTP <状态码>：<code>：<message>`（取不到错误体则原样或「（无响应体）」），退出码 1。
+
+10.3 环境变量与退出码
 | 环境变量 | 默认 | 说明 |
 |:--|:--|:--|
 | `QTCLOUD_META_API_BASE_URL` | `https://api.quanttide.com/qtcloud-meta` | 网关基址；去尾斜杠后拼 `/me`，同时决定凭据节键 |
@@ -368,8 +426,7 @@ JSON 字段：`category`（单输入为文件路径，多输入为「N 个黄金
 | `0` | 成功打印账号 JSON |
 | `1` | 取令牌失败（无文件 / 无该节 / 空令牌）、网络错误、非成功 HTTP 状态（按错误体打印）或空响应体；stderr 打「错误：{message}」 |
 
-9.4 示例
-
+10.4 示例
 ```bash
 export QTCLOUD_META_API_BASE_URL=https://api.quanttide.com/qtcloud-meta
 qtcloud-meta whoami
@@ -381,10 +438,8 @@ qtcloud-meta whoami
 
 —
 
-10. 输入文件格式
-
-10.1 本体（`examples/paradigm/<标识>.yaml`）
-
+11. 输入文件格式
+11.1 本体（`examples/paradigm/<标识>.yaml`）
 ```yaml
 name: QtcloudMetaCliCategory        # 必填，进报告标题
 source: "…数据来源"                 # 可选
@@ -408,8 +463,7 @@ axioms:                             # 可选，领域公理
 · `axioms` 缺省为空；未知公理类型或 `constraint` 不是 `min: N` 按错误返回。
 · 结构公理只对关系种类 `Subsumption`、`Parthood`、`Causation`、`Opposition` 发布，其它种类不发布。
 
-10.2 映射表（`examples/between/<源>--<目标>.yaml`）
-
+11.2 映射表（`examples/between/<源>--<目标>.yaml`）
 ```yaml
 mappings:
   - { from: CodeConfig, to: Criterion }   # to 留空 = 断言没有对应规则
@@ -421,8 +475,7 @@ conflicts:
 · 只认 `conflicts[].type == true_conflict`，其它类型忽略、继续；`resolution` 可缺省。
 · 表里没有这个键：视为「没有规则」（停机），不是错误；解析失败才是错误。
 
-10.3 标准属性表（`examples/property/standard.yaml`）
-
+11.3 标准属性表（`examples/property/standard.yaml`）
 ```yaml
 name: qtcloud-property-standard
 version: "1.0"
@@ -437,14 +490,12 @@ properties:
 
 字段：`name`（必填，唯一）、`category`（必填，英文机器名）、`status`（`confirmed` / `suspected`）、`type`（必填，六种 OpenAPI 类型之一）、`format`（目前值校验只识别 `uuid`）、`pattern`（正则）、`enum`（非空字符串列表）、`description`。
 
-10.4 校准目标
-
+11.4 校准目标
 · 任意 YAML 文档（映射与序列都会被走查）；TOML 契约不在靶内。
 · 只有键名与标准属性同名才算命中；嵌套键也走查（如 `label.zh` 里的 `zh` 若不是标准属性也进待收录）。
 · 值校验目前只对 `type: string` 的属性做 `enum`、`pattern`、`format: uuid` 与「必须是字符串」检查；标准里出现其它 `type` 时按未实现处理，不误报。
 
-10.5 本体子集（`examples/ontology/customer.yaml`）
-
+11.5 本体子集（`examples/ontology/customer.yaml`）
 ```yaml
 entity: 客户
 identity:
@@ -467,8 +518,7 @@ constraints:
 
 —
 
-11. 报告公共结构
-
+12. 报告公共结构
 五份报告共用 `Report`（JSON 顶层字段）：
 
 | 字段 | 类型 | 说明 |
@@ -486,8 +536,7 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 
 —
 
-12. 开关语义
-
+13. 开关语义
 | 开关 | 适用 | 语义 |
 |:--|:--|:--|
 | `--format <md|json>` | 五条报告命令（`within` / `between` / `calibrate` / `ontology validate` / `golden validate`） | 默认 `md`；只认 `md` 或 `json`，其它值报错「未知输出格式 …，只支持 md 或 json」并退出 1 |
@@ -495,14 +544,14 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 | `--strict` | `within`、`calibrate`、`ontology validate`、`golden validate` | 报告照常输出；在返回前检查失败计数，`within` 看三组公理 `failed` 之和，`calibrate` 看 `calibrated.failed`，`ontology validate` 看 `validated.failed`，`golden validate` 看 `golden.failed`；大于 0 返回错误并退出 1。`between` 没有此开关，缺规则不算失败 |
 | `--ontology <路径>` | `golden validate` | 指定校验依据的本体 YAML；缺省 `examples/ontology/customer.yaml`（当前目录向上找文件，找不到回落内置快照） |
 | 无开关 | `whoami` | 无位置参数、无开关；只读查网关 `/me` 打印账号 JSON |
+| 无开关 | `golden create` | 参数只有待判数据文件；逐条结果与汇总直接打印，基址与凭据从环境变量/凭据文件取 |
 
 · 格式校验位置：`between`、`calibrate`、`ontology validate`、`golden validate` 在装载前校验；`within` 在装载并装配报告之后按格式分支校验。
 · `--out` 与 `--strict` 同时用：报告先写入文件，再以严格模式返回错误。
 
 —
 
-13. 错误与退出码
-
+14. 错误与退出码
 | 场景 | 错误信息（stderr 前缀「错误：」或报告内） | 退出码 |
 |:--|:--|:--|
 | 成功（含 `between` 缺规则停机） | 无错误 | 0 |
@@ -521,6 +570,11 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 | `golden validate --strict` 有黄金记录不合规 | 严格模式：有 N 条黄金记录不合规 | 1 |
 | `golden validate` 本体不合规 | 本体不合规（N 处）：先跑 qtcloud-meta ontology validate <源> 检查 | 1 |
 | `golden validate` 没有可校验的黄金记录 / 目录无 .json | 没有可校验的黄金记录 / 目录 <路径> 里没有 .json 文件 | 1 |
+| `golden create` 无令牌 | 取令牌失败：<路径>：…，先跑 qtcloud-auth login 登录身份云签发令牌（本命令不自动登录） | 1 |
+| `golden create` 400（校验不过） | stdout：`<标签>：失败：HTTP 400：<code>：<message>`；stderr：`错误：有 F 条黄金记录提交失败` | 1 |
+| `golden create` 401/502 等非成功状态 | stdout：`<标签>：失败：HTTP <状态码>：<code>：<message>`；stderr：`错误：有 F 条黄金记录提交失败` | 1 |
+| `golden create` 本地 JSON 解析失败 / 空数组 / 非对象 | stdout：`<标签>：失败：JSON 解析失败：…` / `待提交数组为空` / `待判数据必须是 JSON 对象` | 1 |
+| `golden create` 读文件失败 / 目录无 .json | 读取 <路径> 失败：… / 目录 <路径> 里没有 .json 文件 | 1 |
 | `whoami` 无令牌 | 取令牌失败：<路径>：…，先跑 qtcloud-auth login 登录身份云签发令牌（本命令不自动登录） | 1 |
 | `whoami` 401/502 等非成功状态 | 错误：HTTP <状态码>：<code>：<message> | 1 |
 | 位置参数缺失或未知选项 | clap 报错（stderr 用法提示） | 非 0 |
@@ -529,13 +583,12 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 · 本体校验的不合规是报告事实，不算命令错误；只有文件读不到、YAML 解析失败或 `--strict` 命中才退出 1。
 · 黄金记录校验的不合规是报告事实，不算命令错误；只有本体不合规、文件读不到、目录无 `.json` 或 `--strict` 命中才退出 1。
 · `whoami` 只读查询，不自动登录；没有令牌不发请求，直接报错并指去 `qtcloud-auth login`。
+· `golden create` 提交后由 provider 处理（校验、合并、进隔离、索引）；客户端不做本体校验、不做合并判断，逐条转报结果并在任一条失败时退出 1；无令牌时不发任何请求。
 
 —
 
-14. 示例（节选）
-
-14.1 范式内（JSON 为节选）
-
+15. 示例（节选）
+15.1 范式内（JSON 为节选）
 ```bash
 qtcloud-meta paradigm within qtcloud-meta-cli-category --format json
 ```
@@ -566,8 +619,7 @@ qtcloud-meta paradigm within qtcloud-meta-cli-category --format json
 }
 ```
 
-14.2 范式间（有表）
-
+15.2 范式间（有表）
 ```bash
 qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 ```
@@ -581,8 +633,7 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 - 结论：ContractConfig → Artifact；CodeConfig → Criterion；AlignResult → Outcome；CodeEvidence → WorkRecord；CodeSymbolTable → Catalog；CodeSymbol → Entry
 ```
 
-14.3 范式间（反向无表，停在第 4 步，退出码 0）
-
+15.3 范式间（反向无表，停在第 4 步，退出码 0）
 ```bash
 qtcloud-meta paradigm between qtcloud-work-cli qtcloud-code-cli
 ```
@@ -595,8 +646,7 @@ qtcloud-meta paradigm between qtcloud-work-cli qtcloud-code-cli
 - 挂起：cr-map-QtcloudWorkCli-QtcloudCodeCli 等人类定义规则
 ```
 
-14.4 属性校准
-
+15.4 属性校准
 ```bash
 qtcloud-meta property calibrate your-table.yaml --strict
 ```
@@ -622,8 +672,7 @@ qtcloud-meta property calibrate your-table.yaml --strict
 
 （`--strict` 且失败 1 处：报告先输出，stderr 打「错误：严格模式：有 1 处属性校准失败」，退出码 1。）
 
-14.5 本体校验
-
+15.5 本体校验
 ```bash
 qtcloud-meta ontology validate examples/ontology/customer.yaml
 ```
@@ -660,8 +709,7 @@ qtcloud-meta ontology validate examples/ontology/customer.yaml
 
 （`--strict` 且不合规 1 份：报告先输出，stderr 打「错误：严格模式：有 1 份本体不合规」，退出码 1。）
 
-14.6 黄金记录校验
-
+15.6 黄金记录校验
 ```bash
 qtcloud-meta golden validate ./MDM-C-000123.json --strict
 ```
@@ -681,7 +729,7 @@ qtcloud-meta golden validate ./MDM-C-000123.json --strict
 ## 结论
 1. 1 条黄金记录全部合规：mdm_id、本体属性、sources[] 与 updated_at 都通过。
 2. 不合规项按规则、字段、原因逐条列在下面；改黄金记录后复跑即接上。
-3. 校验只读本地黄金记录，不提交、不写入对象存储——命令行不提供提交命令。
+3. 校验只读本地黄金记录，不提交、不写入对象存储；提交用 golden create，处理后由服务端完成。
 ```
 
 不满意时逐条列不合规项，如：
@@ -696,7 +744,7 @@ qtcloud-meta golden validate ./MDM-C-000123.json --strict
 
 （`--strict` 且不合规 1 条：报告先输出，stderr 打「错误：严格模式：有 1 条黄金记录不合规」，退出码 1。）
 
-14.7 账号查询
+15.7 账号查询
 
 ```bash
 qtcloud-meta whoami
@@ -704,4 +752,16 @@ qtcloud-meta whoami
 
 ```json
 {"sub":"u1","username":"alice","email":"alice@example.com"}
+```
+
+15.8 黄金记录提交
+
+```bash
+qtcloud-meta golden create ./pending/customer.json
+```
+
+```text
+./pending/customer.json[0]：MDM-C-000123：created
+./pending/customer.json[1]：MDM-C-000124：merged
+汇总：共 2 条，成功 2（created 1，merged 1），失败 0
 ```

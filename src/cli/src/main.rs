@@ -2,7 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
-use qtcloud_meta_cli::{golden, whoami};
+use qtcloud_meta_cli::{golden, golden_create, whoami};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -29,7 +29,7 @@ enum Commands {
         #[command(subcommand)]
         sub: OntologyCommands,
     },
-    /// 黄金记录：按本体校验本地黄金记录 JSON
+    /// 黄金记录：校验本地黄金记录或提交到 provider
     Golden {
         #[command(subcommand)]
         sub: GoldenCommands,
@@ -109,6 +109,12 @@ enum OntologyCommands {
 
 #[derive(Subcommand, Debug)]
 enum GoldenCommands {
+    /// 黄金记录提交：把待判数据逐条 POST 到 provider /golden（带身份云令牌）
+    Create {
+        /// 待判数据 JSON 文件（对象或数组）或包含 .json 的目录
+        #[arg(value_name = "FILE", required = true)]
+        files: Vec<PathBuf>,
+    },
     /// 黄金记录校验：按本体逐项核本地黄金记录 JSON（不提交）
     Validate {
         /// 黄金记录 JSON 文件（对象或数组）或包含 .json 的目录
@@ -187,6 +193,7 @@ fn main() -> std::process::ExitCode {
             }
         },
         Commands::Golden { sub } => match sub {
+            GoldenCommands::Create { files } => finish(golden_create::run(&files)),
             GoldenCommands::Validate {
                 files,
                 ontology,

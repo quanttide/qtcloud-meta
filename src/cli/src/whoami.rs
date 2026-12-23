@@ -78,6 +78,14 @@ pub fn token(issuer: &str) -> Result<String, String> {
     })
 }
 
+/// 共用 HTTP 客户端：`whoami` 与 `golden create` 都走这一份。
+pub fn http_client() -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|error| format!("创建 HTTP 客户端失败：{error}"))
+}
+
 /// 从服务端错误体 `{"error":{"code","message"}}` 取 `code：message`；取不到就原样。
 pub fn describe_error(body: &str) -> String {
     if let Ok(value) = serde_json::from_str::<Value>(body)
@@ -110,10 +118,7 @@ pub fn run() -> Result<(), String> {
     let token = token(&issuer)?;
 
     let endpoint = format!("{}/me", base.trim_end_matches('/'));
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|error| format!("创建 HTTP 客户端失败：{error}"))?;
+    let client = http_client()?;
 
     let response = client
         .get(&endpoint)
