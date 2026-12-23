@@ -1,6 +1,15 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-beta.4` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`），以及 REST 风格主数据读写口（读面公开：`/ontology`、`/golden`、`/golden/{mdm_id}`、`/golden/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden` 需 Bearer 且同步校验处理）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+当前版本 `0.1.0-beta.5` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`），以及 REST 风格主数据读写口（读面公开：`/ontology`、`/golden`、`/golden/{mdm_id}`、`/golden/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden` 同步校验处理、`PUT /ontology` 按本体子集校验后整份替换本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+
+## 已做（`0.1.0-beta.5`：本体写入 `PUT /ontology`）
+
+- [x] 新增 `PUT /ontology`（整份替换唯一本体对象，对象键取配置 `ontology_key`）：鉴权同 `POST /golden`（`Authorization: Bearer <token>` 回查身份云 `/userinfo`，失败一律 `identity.WriteHTTPError`，401/502 码表同前）；请求体为本体 YAML 原文，Content-Type 宽容接受 `text/yaml`/`application/yaml`/纯文本；上限 1 MiB，超过 413 `payload_too_large`。
+- [x] 写入前复用 `internal/ontology` 同一套解析与校验（与启动、`process` 同一口径）：不合规、空请求体、非 YAML 回 400 `validation_failed`（`message` 写明哪条规则不过）且不覆盖已有本体；合规覆盖写并回 200 `{"object":"<ontology_key>"}`；写失败 500 `internal_error`。
+- [x] 本体生效时机明确：服务端不缓存在进程内的本体——`GET /ontology`、`POST /golden` 每次请求从对象存储读取，`process` 每次运行重读；`PUT /ontology` 写成功后后续请求与下一次 `process` 立即使用新本体（README 与 api-references 写明，不含糊）。
+- [x] CORS 放行方法增加 `PUT`；路由表与注释同步（写面 `POST /golden` 与 `PUT /ontology`）。
+- [x] 测试（httptest + 假 store + 假身份云，无真实网络）：合规 PUT 200 且对象覆盖写、GET/POST 立即生效、Content-Type 宽容、各规则不合规/空体/非 YAML 400 不覆盖、无令牌/撤销/过期/无效 401 与上游故障 502 不覆盖、超 1 MiB 413、存储写失败 500；CORS 测试断言放行 `PUT`；既有测试全绿；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
+- [x] 文档与版本：`docs/api-references/provider.md` ontology 章节改为读/写两条（方法、鉴权、请求响应示例、错误码、生效时机），总表/认证/错误码/一致性声明同步；`docs/dev-guide/provider.md` 第 4.2、8、10、11 节同步；README 路由表/环境变量表/CORS/验证命令同步；CHANGELOG 新增 `provider/v0.1.0-beta.5`、`internal/version` = `0.1.0-beta.5`。
 
 ## 已做（`0.1.0-beta.4`：REST 风格主数据读写口）
 
@@ -51,4 +60,4 @@
 - 不新增身份体系、不发令牌、不自建用户表：身份判定一律回查身份云（`identity.Client.UserInfo`）。
 - 不部署关系型 / NoSQL / 图数据库，不引入推理机、消息队列；不为未来能力预埋空端点或占位路由。
 - 不引入第二套配置前缀、不清空 oss 凭证校验、不静默降级存储驱动。
-- MVP 处理侧保持串行、无 CAS/If-Match；服务端不提供检索/复杂查询、处理触发、在线索引重建、隔离重放 HTTP API；写面只有 `POST /golden`（需 Bearer）。
+- MVP 处理侧保持串行、无 CAS/If-Match；服务端不提供检索/复杂查询、处理触发、在线索引重建、隔离重放 HTTP API；写面为 `POST /golden` 与 `PUT /ontology`（均需 Bearer）。

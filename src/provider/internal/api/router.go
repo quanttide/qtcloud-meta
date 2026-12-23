@@ -13,7 +13,7 @@ import (
 // index；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：
 //   - 读面公开：/healthz、/version、/categories*、/ontology、/golden*、
 //     /golden/index、/mapping/{source_sys}/{source_id}、/quarantine*；
-//   - 写面只有 POST /golden，按身份云回查判人（Bearer）。
+//   - 写面 POST /golden 与 PUT /ontology，按身份云回查判人（Bearer）。
 func Router(auth *identity.Client, cats *Categories, data *DataHandler) http.Handler {
 	mux := http.NewServeMux()
 
@@ -31,6 +31,7 @@ func Router(auth *identity.Client, cats *Categories, data *DataHandler) http.Han
 		mux.HandleFunc("GET /golden/{mdm_id}", data.ServeGolden)
 		mux.HandleFunc("GET /mapping/{source_sys}/{source_id}", data.ServeMapping)
 		mux.HandleFunc("GET /ontology", data.ServeOntology)
+		mux.HandleFunc("PUT /ontology", data.PutOntologyHandler(auth))
 		mux.HandleFunc("GET /quarantine", data.ServeQuarantineList)
 		mux.HandleFunc("GET /quarantine/{name}", data.ServeQuarantineObject)
 		mux.HandleFunc("POST /golden", data.SubmitHandler(auth))

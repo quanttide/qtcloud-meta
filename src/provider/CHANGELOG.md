@@ -10,6 +10,22 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-beta.5] - 2026-12-24
+
+### Added
+
+- 本体写入端点 `PUT /ontology`（整份替换唯一本体对象，对象键取配置 `ontology_key`，默认 `ontology/customer.yaml`）：
+  - 鉴权同 `POST /golden`：必须 `Authorization: Bearer <token>` 回查身份云 `/userinfo` 判人，失败一律 `identity.WriteHTTPError`（401 `authorization_required` / `token_revoked` / `token_expired`，上游故障 502 `auth_upstream_unavailable`）。
+  - 请求体是本体 YAML 原文；不强制 Content-Type，宽容接受 `text/yaml`、`application/yaml` 或纯文本；请求体上限 1 MiB，超过回 413 `payload_too_large`。
+  - 写入前复用 `internal/ontology` 的同一套解析与校验（与启动、`process` 同一口径）：本体子集规则不过、空请求体或非 YAML 回 400 `validation_failed`（`message` 写明哪条规则不过），**不覆盖已有本体**；合规覆盖写并回 200 `{"object":"ontology/customer.yaml"}`；写失败 500 `internal_error`。
+  - 本体内存快照口径明确：服务端不缓存在进程内的本体——`GET /ontology`、`POST /golden` 每次请求直接从对象存储读取，`process` 每次运行重读；`PUT /ontology` 写成功后后续请求与下一次 `process` 立即使用新本体，无需重启。README 与 `docs/api-references/provider.md` 写明该生效时机。
+  - CORS 放行方法增加 `PUT`（`GET, HEAD, POST, PUT, OPTIONS`，`OPTIONS` 预检仍回 204）。
+- 测试：新增 `internal/api/ontology_write_test.go`（httptest + 内存假 store + 假身份云，无真实网络）覆盖合规本体 PUT 200 且对象覆盖写、`GET /ontology` 与后续 `POST /golden` 立即生效、Content-Type 宽容接受、各条本体规则不合规（entity 非客户、identity.by 非 required+unique、on_conflict 非 quarantine、非白名单 constraint、属性类型不支持）/空体/非 YAML 各 400 且不覆盖旧本体、无令牌/令牌撤销/过期/无效 401 与上游故障 502 且不覆盖、超 1 MiB 413 与存储写失败 500；`cors_test.go` 断言放行 `PUT`；既有测试全绿。
+
+### Changed
+
+- 文档与版本：`docs/api-references/provider.md` 的 ontology 章节改为读/写两条（`GET /ontology` 与 `PUT /ontology`：方法、鉴权、请求响应示例、错误码、本体生效时机），端点总表、认证表、错误码表与一致性声明同步；`docs/dev-guide/provider.md` 第 4.2 节本体有效性、第 8 节接口约定、第 10 节治理与第 11 节验收项同步；`src/provider/README.md` 版本号、路由表、CORS、对象布局注释、环境变量表与验证命令同步；`internal/version` = `0.1.0-beta.5`；ROADMAP 勾选。
+
 ## [provider/v0.1.0-beta.4] - 2026-12-24
 
 ### Added

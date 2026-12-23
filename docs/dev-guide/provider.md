@@ -2,7 +2,7 @@
 
 项 内容
 文档版本 v1.1（精简实现版）
-状态 已实现（`provider/v0.1.0-beta.4`）——第 11 节验收项由测试与本地真实链路复核
+状态 已实现（`provider/v0.1.0-beta.5`）——第 11 节验收项由测试与本地真实链路复核
 适用范围 单一主数据域（客户）的 MDM + 本体整合最小实现
 存储基座 对象存储（OSS/S3 兼容）
 相对 v1.0 保留双闭环核心；后置 CAS/If-Match、通用约束引擎、关系解析、在线重建、查询 API
@@ -139,6 +139,8 @@ relations 保留在 YAML 中，但不解析、不参与计算。
 · 属性类型不是 string / enum。
 
 本体每次处理重新读取，不做缓存。
+
+本体写入（`PUT /ontology`）沿用同一套解析与校验：不合规回 400 且不覆盖旧本体；写成功后后续请求与下次处理立即使用新本体（服务端不缓存本体，每次请求重读）。
 
 —
 
@@ -313,6 +315,7 @@ index 与记录不同步 写序：mapping 占位 → 黄金记录 → index；in
 | 方法 | 路径 | 用途 | 成功码 |
 |---|---|---|---|
 | GET | `/ontology` | 本体文件原文 | 200 |
+| PUT | `/ontology` | 整份替换本体对象（需 Bearer，写前按本体子集校验） | 200 |
 | GET | `/golden` | 列举黄金记录（排除 `index.json`），可选 `?limit=` | 200 |
 | GET | `/golden/{mdm_id}` | 单条黄金记录 | 200 |
 | GET | `/golden/index` | 倒排索引原文 | 200 |
@@ -323,6 +326,7 @@ index 与记录不同步 写序：mapping 占位 → 黄金记录 → index；in
 
 - 读面全部公开、免鉴权；对象不存在回 404 `not_found`，存储读写失败回 500 `internal_error`，不伪装成空；错误统一形状 `{"error":{"code","message"}}`。
 - 写面 `POST /golden` 要 `Authorization: Bearer`，服务端回查身份云 `/userinfo` 判人，失败按身份云码表（401 `authorization_required`/`token_revoked`/`token_expired`，上游故障 502 `auth_upstream_unavailable`）。请求体同第 5.1 节外壳（`source_sys`/`source_id`/`synced_at`/`data`）：先按第 4 节本体与外壳校验，不过回 400 `validation_failed`（`message` 写规则与原因、不落对象）；通过后复用 `process` 同一份 `internal/mdm` 逻辑同步完成识别 → 新建或合并 → 写 `mapping`/黄金记录/`index`/`counter`，新建或合并回 201 `{"mdm_id":"...","action":"created|merged"}`；冲突等无法判定进 `quarantine/` 并写 `.error.json`，回 422 `quarantined`。
+- 写面 `PUT /ontology` 同样要 `Authorization: Bearer <token>` 回查身份云判人，失败按身份云码表 401/502；请求体为本体 YAML 原文（宽容接受 `text/yaml` / `application/yaml` / 纯文本，上限 1 MiB）：写入前按第 4 节本体子集校验，不合规回 400 `validation_failed`（`message` 写明哪条规则不过）且不覆盖已有本体；合规覆盖写 `ontology/customer.yaml` 并回 200 `{"object":"ontology/customer.yaml"}`（对象键取配置 `ontology_key`）；写失败 500 `internal_error`，超限 413 `payload_too_large`。本体不缓存在进程内，PUT 成功后后续 `GET /ontology`、`POST /golden` 与下次 `process` 立即使用新本体。
 - 对象键与前缀仍由 `internal/config` 三段式配置派生；`file` 与 `oss` 两驱动同形；`process`（消费 inbox/）与 `rebuild-index`（离线重建索引）子命令保留。
 
 —
@@ -379,6 +383,7 @@ error.json 示例：
 变更频率 本体低频（季度级）；数据持续更新
 索引重建 数据负责人按需运行离线脚本
 审计 本期不做
+本体写入 经 `PUT /ontology` 需 Bearer；写入前与消费侧同一套本体子集校验，不合规 400 不覆盖旧本体；超 1 MiB 413；写成功后立即生效（不缓存）
 
 —
 
@@ -393,7 +398,7 @@ error.json 示例：
 ☑ mapping 与识别字段冲突 → 进入 quarantine；
 ☑ mapping 占位后中断，重试可补建黄金记录且不新取号；
 ☑ relations 不参与计算，不影响处理结果；
-☑ 服务端按 REST 风格提供资源读写口（读面公开：`/ontology`、`/golden`、`/golden/{mdm_id}`、`/golden/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`，以及 `/healthz`、`/version`、`/me`、`/categories*`；写面 `POST /golden` 需 Bearer），数据面仍是对象存储对象；不提供检索/复杂查询、在线重建、隔离重放、处理触发 API；
+☑ 服务端按 REST 风格提供资源读写口（读面公开：`/ontology`、`/golden`、`/golden/{mdm_id}`、`/golden/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`，以及 `/healthz`、`/version`、`/me`、`/categories*`；写面 `POST /golden` 与 `PUT /ontology` 需 Bearer），数据面仍是对象存储对象；不提供检索/复杂查询、在线重建、隔离重放、处理触发 API；
 ☑ index.json 损坏时停止消费；手工运行重建脚本可从 golden/customer/ 重建；
 ☑ 处理侧单消费者串行，未使用数据库、消息队列、推理机。
 

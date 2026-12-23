@@ -13,11 +13,15 @@ import (
 	"github.com/quanttide/quanttide-auth-toolkit/packages/go/pkg/identity"
 
 	"github.com/quanttide/qtcloud-meta-provider/internal/mdm"
+	"github.com/quanttide/qtcloud-meta-provider/internal/ontology"
 	"github.com/quanttide/qtcloud-meta-provider/internal/store"
 )
 
 // maxSubmitBody 是 POST /golden 请求体上限（1 MiB）。
 const maxSubmitBody = 1 << 20
+
+// maxOntologyBody 是 PUT /ontology 请求体上限（1 MiB）。
+const maxOntologyBody = 1 << 20
 
 var mdmIDPattern = regexp.MustCompile(`^MDM-C-[0-9]{6}$`)
 
@@ -25,7 +29,8 @@ var quarantineNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*\.j
 
 // DataHandler 是主数据 REST 读写口：数据面仍是对象存储里的那些对象
 // （ontology / golden / mapping / index / quarantine），REST 是它们之上的
-// 读写口。读面公开、免鉴权；写面（POST /golden）按身份云回查判人。
+// 读写口。读面公开、免鉴权；写面（POST /golden、PUT /ontology）按身份云回查判人。
+// 本体不缓存在进程内：读、写后读与处理都直接从对象存储读取，PUT 成功即对后续请求生效。
 type DataHandler struct {
 	Store  store.Store
 	Layout mdm.Layout
@@ -118,6 +123,48 @@ func (h *DataHandler) ServeMapping(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.serveObject(w, h.Layout.MappingKey(sys, id), "映射不存在："+sys+"/"+id)
+}
+
+// PutOntologyHandler PUT /ontology：整份替换唯一本体对象。
+// 需要 Authorization: Bearer...判人（失败一律 identity.WriteHTTPError）；
+// 请求体为本体 YAML 原文（不强制 Content-Type，宽容接受 text/yaml、
+// application/yaml 或纯文本）；写入前用 internal/ontology 的同一套解析与校验，
+// 不合规回 400 validation_failed 且不覆盖已有本体；合规覆盖写 cfg.OntologyKey
+// 并回 200 {"object":"<OntologyKey>"}；写失败 500 internal_error。
+// 本体不缓存在进程内，写成功后后续 GET /ontology 与 POST /golden 立即读到新本体。
+func (h *DataHandler) PutOntologyHandler(auth *identity.Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if auth == nil {
+			WriteError(w, "internal_error", "身份客户端未配置", http.StatusInternalServerError)
+			return
+		}
+		if _, err := auth.UserInfo(r.Context(), r.Header.Get("Authorization")); err != nil {
+			identity.WriteHTTPError(w, err)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxOntologyBody+1))
+		if err != nil {
+			WriteError(w, "invalid_argument", "读取请求体失败："+err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(body) > maxOntologyBody {
+			WriteError(w, "payload_too_large", "请求体过大（上限 1 MiB）", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if strings.TrimSpace(string(body)) == "" {
+			WriteError(w, "validation_failed", "本体无效：请求体为空", http.StatusBadRequest)
+			return
+		}
+		if _, err := ontology.Parse(body); err != nil {
+			WriteError(w, "validation_failed", err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := h.Store.Put(h.Layout.OntologyKey, body); err != nil {
+			WriteError(w, "internal_error", "写入本体失败："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		WriteJSON(w, map[string]string{"object": h.Layout.OntologyKey}, http.StatusOK)
+	}
 }
 
 // ServeOntology GET /ontology：本体文件原文（YAML）。

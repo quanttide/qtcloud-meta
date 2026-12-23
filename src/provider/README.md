@@ -1,11 +1,11 @@
 # qtcloud-meta-provider
 
-量潮元云的数据面服务端：Go 单二进制 + FC 3.0 容器部署。当前版本 `0.1.0-beta.4` 交付：
+量潮元云的数据面服务端：Go 单二进制 + FC 3.0 容器部署。当前版本 `0.1.0-beta.5` 交付：
 
 - HTTP 服务骨架与身份回查（`/healthz`、`/version`、`/me`）；
 - 标准范畴只读端点（`/categories`、`/categories/{name}`，数据来自桶内 `categories.json`）；
 - 主数据 + 配套本体 MVP 的对象存储布局（`ontology/`、`golden/customer/`、`mapping/`、`counter/`、`inbox/`、`quarantine/`）、固定子集本体解析校验、inbox 串行消费与离线索引重建，经子命令 `process` / `rebuild-index` 触发；
-- REST 风格主数据读写口：数据面仍是桶里那些对象，REST 是它们之上的读写口——读面公开（`GET /ontology`、`GET /golden`、`GET /golden/{mdm_id}`、`GET /golden/index`、`GET /mapping/{source_sys}/{source_id}`、`GET /quarantine`、`GET /quarantine/{name}`），写面 `POST /golden` 要 `Authorization: Bearer`（回查身份云判人），同步完成校验、识别、新建或合并与写序，冲突进隔离区回 422。
+- REST 风格主数据读写口：数据面仍是桶里那些对象，REST 是它们之上的读写口——读面公开（`GET /ontology`、`GET /golden`、`GET /golden/{mdm_id}`、`GET /golden/index`、`GET /mapping/{source_sys}/{source_id}`、`GET /quarantine`、`GET /quarantine/{name}`）；写面有 `POST /golden` 与 `PUT /ontology`，都要 `Authorization: Bearer <token>` 回查身份云判人（`POST /golden` 校验不过 400 不落对象、冲突进隔离区回 422；`PUT /ontology` 写前按本体子集校验，不合规 400 不覆盖旧本体，合规 200 `{"object":"ontology/customer.yaml"}`）。
 
 Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta-provider`。规格与契约见 `docs/dev-guide/provider.md`、`docs/api-references/provider.md`；后续计划见 [ROADMAP.md](ROADMAP.md)。
 
@@ -21,7 +21,7 @@ Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta
 
 ## 资源与路由
 
-路径直挂根路径，不带 `/api/v1` 前缀。资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：读面公开、免鉴权；写面只有 `POST /golden`，按身份云回查判人（`Authorization: Bearer`）。`process` / `rebuild-index` 子命令保留。
+路径直挂根路径，不带 `/api/v1` 前缀。资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：读面公开、免鉴权；写面有 `POST /golden` 与 `PUT /ontology`，按身份云回查判人（`Authorization: Bearer <token>`）。`process` / `rebuild-index` 子命令保留。
 
 | 方法 | 路径 | 用途 | 成功状态码 |
 |---|---|---|---|
@@ -31,6 +31,7 @@ Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta
 | GET | `/categories` | 标准范畴全集（公开、不校验身份），响应体即 `categories.json` 对象内容原样；对象不存在回 404 `not_found` | 200 |
 | GET | `/categories/{name}` | 单条范畴（公开、不校验身份），`name` 大小写不敏感；格内返回 `name/label/grid/gridTitle/row/col`，不占格返回 `name/label/ungridded/role`；查不到回 404 `not_found` | 200 |
 | GET | `/ontology` | 本体文件原文（`text/yaml`，公开）；不存在 404 `not_found` | 200 |
+| PUT | `/ontology` | 整份替换本体对象（需 Bearer）；写前按本体子集校验，不合规 400 `validation_failed` 且不覆盖旧值；成功回 `{"object":"ontology/customer.yaml"}`；超 1 MiB 413 `payload_too_large` | 200 |
 | GET | `/golden` | 列举黄金记录（排除 `index.json`），可选 `?limit=`（正整数）截断，返回 JSON 数组；无记录回 `[]` | 200 |
 | GET | `/golden/{mdm_id}` | 单条黄金记录原文（公开）；`mdm_id` 格式 `MDM-C-{6位序号}`，格式非法 400 `invalid_argument`，不存在 404 `not_found` | 200 |
 | GET | `/golden/index` | 倒排索引原文（公开）；不存在 404 `not_found` | 200 |
@@ -39,16 +40,18 @@ Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta
 | GET | `/quarantine/{name}` | 单个隔离对象原文（公开，数据对象或 `.error.json` 均可）；不存在 404 `not_found` | 200 |
 | POST | `/golden` | 同步写入一条待判数据（`Authorization: Bearer` 回查身份云判人）：外壳与本体校验不过 400 `validation_failed`（不落对象）；新建或合并 201 `{"mdm_id":"...","action":"created\|merged"}`；冲突进隔离 422 `quarantined` 并写 `.error.json` | 201 |
 
-错误统一形状：`{"error":{"code","message"}}`，401 带 `WWW-Authenticate` 挑战头；身份错误码按 `quanttide-auth-toolkit` 的 `identity` 码表（`authorization_required`、`token_revoked`、`token_expired`、`auth_upstream_unavailable`），不另造。资源不存在用 `not_found`（404），参数非法用 `invalid_argument`（400），写面校验不过用 `validation_failed`（400），冲突进隔离用 `quarantined`（422），存储读写失败用 `internal_error`（500）。读失败一律报错不伪装空。CORS 中间件包住全部路由（任意来源跨域读、写，放行 `GET`/`HEAD`/`POST`/`OPTIONS`，`OPTIONS` 预检回 204）。
+错误统一形状：`{"error":{"code","message"}}`，401 带 `WWW-Authenticate` 挑战头；身份错误码按 `quanttide-auth-toolkit` 的 `identity` 码表（`authorization_required`、`token_revoked`、`token_expired`、`auth_upstream_unavailable`），不另造。资源不存在用 `not_found`（404），参数非法用 `invalid_argument`（400），写面校验不过用 `validation_failed`（400），请求体超限用 `payload_too_large`（413），冲突进隔离用 `quarantined`（422），存储读写失败用 `internal_error`（500）。读失败一律报错不伪装空。CORS 中间件包住全部路由（任意来源跨域读、写，放行 `GET`/`HEAD`/`POST`/`PUT`/`OPTIONS`，`OPTIONS` 预检回 204）。
 
 范畴对象在启动时 `Load` 一次并缓存，请求时不再回源对象存储：`Load` 报错（鉴权、网络、桶不存在、本地读失败）拒绝启动；对象尚未上传（`found=false`）允许启动，此时两个范畴端点回 404 `not_found`。
+
+本体不缓存在进程内：`GET /ontology` 与 `POST /golden` 每次请求直接从对象存储读取本体，`process` 每次运行重读；`PUT /ontology` 写成功后后续请求与下次 `process` 立即使用新本体，无需重启服务。
 
 ## 对象布局（主数据 + 本体）
 
 ```text
 {bucket} 或 file 驱动的本地目录
 ├── ontology/
-│   └── customer.yaml                 # 人工维护；处理函数只读、每次处理重读
+│   └── customer.yaml                 # PUT /ontology 写入（需 Bearer，写前同口径校验）；读/处理每次重读
 ├── golden/
 │   └── customer/
 │       ├── index.json                # 识别字段值 → MDM_ID
@@ -147,7 +150,7 @@ QTCLOUD_META_STORE_DRIVER=file QTCLOUD_META_STORE_PATH=/tmp/meta-data go run ./c
 | `QTCLOUD_META_STORE_PATH` | `data` | file：本地目录；oss：桶名 |
 | `QTCLOUD_META_STORE_KEY` | `meta.json` | file：目录下的文件名；oss：对象键 |
 | `QTCLOUD_META_CATEGORIES_KEY` | `categories.json` | 标准范畴对象键（与主数据共用同一驱动与路径） |
-| `QTCLOUD_META_ONTOLOGY_KEY` | `ontology/customer.yaml` | 本体对象键（处理函数只读） |
+| `QTCLOUD_META_ONTOLOGY_KEY` | `ontology/customer.yaml` | 本体对象键（`GET`/`PUT /ontology` 与处理共用） |
 | `QTCLOUD_META_GOLDEN_PREFIX` | `golden/customer/` | 黄金记录与前缀目录（含 `index.json`） |
 | `QTCLOUD_META_MAPPING_PREFIX` | `mapping/` | 映射前缀（`{prefix}{source_sys}/{source_id}.json`） |
 | `QTCLOUD_META_COUNTER_KEY` | `counter/customer_seq.txt` | MDM_ID 序号计数器键 |
@@ -184,6 +187,7 @@ curl -s localhost:8099/golden/index
 curl -s localhost:8099/quarantine
 curl -s -i localhost:8099/mapping/crm/C100
 curl -s -i -X POST localhost:8099/golden -d '{}'           # 401 authorization_required + WWW-Authenticate
+curl -s -i -X PUT localhost:8099/ontology -H 'Content-Type: text/yaml' -d '{}' # 401 authorization_required + WWW-Authenticate
 ```
 
 容器体检：
