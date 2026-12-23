@@ -4,11 +4,11 @@
 >
 > 已上线：命令行三条子命令（范式内、范式间、属性校准，见 [CLI 文档](../src/cli/docs/index.md)）、provider 骨架（`/healthz`、`/version`、`/me`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `meta.cloud.quanttide.com`。
 >
-> 草案尚未实现：主数据 + 配套本体的 MVP（单一主数据域·客户），规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
+> 已实现（`provider/v0.1.0-beta.1`）：主数据 + 配套本体的 MVP（单一主数据域·客户），处理经 `process` / `rebuild-index` 子命令触发；规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
 
 ## 一、整体结构
 
-主数据接入流向（草案）：上游把原始数据投递到 `inbox/` → 处理函数按本体文件做认与校验 → 认出的写黄金记录、写源 ID 映射、更新倒排索引 → 认不出或校验不过的进 `quarantine/` 等人工处理。处理函数无状态、可重试、幂等，单消费者串行。
+主数据接入流向：上游把原始数据投递到 `inbox/` → 处理函数按本体文件做认与校验 → 认出的写黄金记录、写源 ID 映射、更新倒排索引 → 认不出或校验不过的进 `quarantine/` 等人工处理。处理函数无状态、可重试、幂等，单消费者串行。
 
 范式分析流向（已实现）：选定范式 → 范式内分析 / 跨范式映射翻译 → 输出报告；命令行只出事实不做裁决，判断由拿报告的一侧做。
 
@@ -26,5 +26,5 @@
 
 - [用户指南](user-guide/index.md)：从使用者角度走完主数据接入与范式分析两个过程。
 - [开发指南](dev-guide/index.md)：仓库现状、对象布局、本体文件规范、识别与合并流程、技术选型与日常维护任务。
-- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜草案）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（网页版只读展示工程与数据层）
-- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜草案）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）、[lite](api-references/lite.md)（网页版只读站消费的接口与字段）
+- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜已实现 beta.1）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（网页版只读展示工程与数据层）
+- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜已实现 beta.1）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）、[lite](api-references/lite.md)（网页版只读站消费的接口与字段）

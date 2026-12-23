@@ -2,7 +2,7 @@
 
 项 内容
 文档版本 v1.1（精简实现版）
-状态 草案
+状态 已实现（`provider/v0.1.0-beta.1`）——第 11 节验收项由测试与本地真实链路复核
 适用范围 单一主数据域（客户）的 MDM + 本体整合最小实现
 存储基座 对象存储（OSS/S3 兼容）
 相对 v1.0 保留双闭环核心；后置 CAS/If-Match、通用约束引擎、关系解析、在线重建、查询 API
@@ -370,17 +370,17 @@ error.json 示例：
 
 11. 验收标准
 
-□ Bucket 按第 3 节目录结构创建完毕；
-□ ontology/customer.yaml 可解析出 identity、attributes、两条白名单 constraints；
-□ 合规数据投递 → 生成黄金记录 + index + mapping；
-□ 同识别码数据投递 → 命中合并，不产生新记录；
-□ 同一 source_sys + source_id 重复投递 → 不产生重复黄金记录；
-□ 违反必填/类型/枚举/pattern/白名单约束 → 进入 quarantine，附 error.json；
-□ mapping 与识别字段冲突 → 进入 quarantine；
-□ mapping 占位后中断，重试可补建黄金记录且不新取号；
-□ relations 不参与计算，不影响处理结果；
-□ index.json 损坏时停止消费；手工运行重建脚本可从 golden/customer/ 重建；
-□ 处理侧单消费者串行，未使用数据库、消息队列、推理机。
+☑ Bucket 按第 3 节目录结构创建完毕；
+☑ ontology/customer.yaml 可解析出 identity、attributes、两条白名单 constraints；
+☑ 合规数据投递 → 生成黄金记录 + index + mapping；
+☑ 同识别码数据投递 → 命中合并，不产生新记录；
+☑ 同一 source_sys + source_id 重复投递 → 不产生重复黄金记录；
+☑ 违反必填/类型/枚举/pattern/白名单约束 → 进入 quarantine，附 error.json；
+☑ mapping 与识别字段冲突 → 进入 quarantine；
+☑ mapping 占位后中断，重试可补建黄金记录且不新取号；
+☑ relations 不参与计算，不影响处理结果；
+☑ index.json 损坏时停止消费；手工运行重建脚本可从 golden/customer/ 重建；
+☑ 处理侧单消费者串行，未使用数据库、消息队列、推理机。
 
 —
 

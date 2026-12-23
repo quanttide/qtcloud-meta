@@ -5,7 +5,7 @@
 对应规格 《基于 OSS 的主数据与本体整合 MVP 规格书（精简实现版）》v1.1
 API 类型 对象存储文件级 API，不新增应用层 REST 业务 API
 存储基座 OSS/S3 兼容
-状态 草案
+状态 已实现（`provider/v0.1.0-beta.1`）；处理入口是 provider 的 `process` / `rebuild-index` 子命令，不经网关
 
 —
 
@@ -48,7 +48,7 @@ https://{bucket}.{oss-endpoint}
 https://qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
 ```
 
-本项目另有一个标准 API 网关根：`https://api.quanttide.com/qtcloud-meta`。当前该网关仅上线 `GET /healthz`、`GET /version`、`GET /me` 三个端点（其中 `/me` 透传 `Authorization` 回查身份云）；本文其余文件级接口均为草案，不在本版实现。
+本项目另有一个标准 API 网关根：`https://api.quanttide.com/qtcloud-meta`，已上线 `GET /healthz`、`GET /version`、`GET /me`（透传 `Authorization` 回查身份云）、`GET /categories`、`GET /categories/{name}`。本文的文件级接口不经网关，直接读写对象存储；处理经 `process`、索引重建经 `rebuild-index`。
 
 2.2 认证
 

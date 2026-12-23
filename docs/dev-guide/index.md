@@ -12,7 +12,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 |:--|:--|:--|:--|
 | site | `src/site` | 已上线（Vite + React + TS） | `https://meta.cloud.quanttide.com`，见 [site README](../../src/site/README.md) |
 | lite | `src/lite` | 已发版（Vite + React + TS）；只读展示：首页 + 标准范畴，数据读 `/categories` 接口 | 网页版只读站，见 [lite README](../../src/lite/README.md) |
-| studio | `src/studio` | 设计定稿，实现未开工（Flutter Web 工作台） | [studio 交互设计](studio.md)、[studio 数据读面](../api-references/studio.md)，见 [studio README](../../src/studio/README.md) |
+| studio | `src/studio` | 已开工（`0.1.0-beta.1`，Flutter Web 只读工作台，三页） | [studio 交互设计](studio.md)、[studio 数据读面](../api-references/studio.md)，见 [studio README](../../src/studio/README.md) |
 | cli | `src/cli` | 已发布 0.1.0-alpha.4；三条子命令可用 | 命令行，见 [CLI 文档](../../src/cli/docs/index.md) |
 | provider | `src/provider` | 已发布 `provider/v0.1.0-alpha.1`；骨架与身份回查（`/healthz`、`/version`、`/me`，经 `https://api.quanttide.com/qtcloud-meta`） | 见 [provider README](../../src/provider/README.md) |
 
@@ -24,11 +24,11 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 - `docs/index.md`：现行方案总览（以主数据与配套本体为中心），只保留全局结构与文档导航；
 - `docs/user-guide/index.md`：用户指南，主数据接入的使用过程与示例；
 - `docs/dev-guide/index.md`：本文件，方案细节与维护任务；
-- `docs/dev-guide/provider.md` / `docs/api-references/provider.md`：基于 OSS 的主数据与本体整合规格与文件级 API 契约（**草案，未实现**），是主数据线的事实源；
+- `docs/dev-guide/provider.md` / `docs/api-references/provider.md`：基于 OSS 的主数据与本体整合规格与文件级 API 契约（**已实现，`provider/v0.1.0-beta.1`**），是主数据线的事实源；
 - `src/cli/`：已实现的命令行工程与它的文档（`src/cli/docs/`），见 [CLI 文档](../../src/cli/docs/index.md)；
 - `docs/dev-guide/cli.md` / `docs/api-references/cli.md`：命令行工程与子命令参考；
-- `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页），尚未开工；
-- `docs/api-references/studio.md`：只读工作台的数据读面（概览、实例、本体），尚未开工；
+- `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页）；只读三页已开工（`0.1.0-beta.1`）；
+- `docs/api-references/studio.md`：只读工作台的数据读面（概览、实例、本体），已开工（`0.1.0-beta.1`）；
 - `docs/dev-guide/lite.md` / `docs/api-references/lite.md`：网页版只读站工程与它消费的接口；
 - `src/lite/`：网页版只读展示站（Vite + React + TS），带自己的 README 与 CHANGELOG，发布 tag `lite/vX.Y.Z`；构建产物 `dist/` 不入库；
 - `src/studio/`：工作台子包——README 指向设计文档，带自己的 CHANGELOG，发布 tag `studio/vX.Y.Z`；
@@ -42,7 +42,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 
 ### 整体结构
 
-三层不推翻，重心移到 L1 主数据与配套的 L2 本体：当前主线是「主数据 + 配套本体」的 MVP（**草案，尚未实现**），单一主数据域（客户），唯一持久化基座是对象存储桶 `qtcloud-meta-provider`，不引入数据库、消息队列与同步业务 API。L3 范式分析仍是已上线能力，与主线并行。
+三层不推翻，重心移到 L1 主数据与配套的 L2 本体：当前主线是「主数据 + 配套本体」的 MVP（**已实现，`provider/v0.1.0-beta.1`**），单一主数据域（客户），唯一持久化基座是对象存储桶 `qtcloud-meta-provider`，不引入数据库、消息队列与同步业务 API。L3 范式分析仍是已上线能力，与主线并行。
 
 ```text
 ┌─────────────────────────────────────────────┐
@@ -120,7 +120,7 @@ oss://qtcloud-meta-provider/
 
 ### 明确不做
 
-照草案原文口径，本期明确不做：
+照规格原文口径，本期明确不做：
 
 - 关系型 / NoSQL / 图数据库；
 - 推理机、SPARQL 与知识图谱；
@@ -141,7 +141,7 @@ oss://qtcloud-meta-provider/
 | 持久化基座 | 对象存储（桶 `qtcloud-meta-provider`） | 黄金记录、本体、映射、索引、隔离区全部是对象 |
 | 处理函数 | 无状态、单消费者串行 | 幂等可重试；不引入数据库与消息队列 |
 | 本体 | `ontology/customer.yaml` | 人工维护，处理函数只读 |
-| 读面 | 只读工作台 + 对象清单 | 工作台只做概览、实例、本体，尚未开工 |
+| 读面 | 只读工作台 + 对象清单 | 工作台只做概览、实例、本体，已开工（`0.1.0-beta.1`） |
 | 服务端 | provider（Go 单二进制 + FC 3.0） | 现行只上线 `/healthz`、`/version`、`/me` |
 
 ### 早期方案（已让位）

@@ -109,7 +109,7 @@ describe('量潮元云 Lite', () => {
     renderPage('/')
 
     expect(screen.getByRole('heading', { level: 1, name: '量潮元云' })).toBeInTheDocument()
-    expect(screen.getByText('系统的元认知工具 · 只读展示')).toBeInTheDocument()
+    expect(screen.getByText('形式化智能的事实基础 · 只读展示')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /标准范畴/ })).toHaveAttribute('href', '/category')
   })
 
