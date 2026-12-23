@@ -1,9 +1,10 @@
 // qtcloud-meta provider：量潮元云的数据面服务。
 //
 // 定位：默认启动 HTTP 服务（/healthz、/version、/me、/categories、
-// /categories/{name}）；子命令 process 串行消费 inbox 落地主数据 + 配套本体 MVP，
-// 子命令 rebuild-index 离线从 golden/customer/ 重建倒排索引。HTTP 路由不新增
-// 同步业务 API，处理与重建都是命令行/离线入口。
+// /categories/{name}、POST /records）；子命令 process 串行消费 inbox 落地
+// 主数据 + 配套本体 MVP，子命令 rebuild-index 离线从 golden/customer/ 重建
+// 倒排索引。HTTP 写面仅 POST /records 一个创建端点（服务端校验后写 inbox），
+// 不提供同步查询 API；处理与重建都是命令行/离线入口。
 // 持久化只经 internal/store：file 给本地开发，oss 给生产（桶
 // qtcloud-meta-provider，私有）。范畴对象启动时加载一次并缓存，
 // 读失败拒绝启动，请求时不再回源对象存储。
@@ -140,9 +141,11 @@ func runServer() {
 		slog.Info("范畴数据已加载", "key", cfg.CategoriesKey)
 	}
 
+	records := api.NewRecords(catsStore, mdm.LayoutFromConfig(cfg))
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.WithCORS(api.Router(newIdentityClient(cfg), cats)),
+		Handler:           api.WithCORS(api.Router(newIdentityClient(cfg), cats, records)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -163,6 +166,7 @@ func runServer() {
 		"addr", cfg.Addr,
 		"store", cfg.StoreDriver,
 		"categories_key", cfg.CategoriesKey,
+		"inbox_prefix", cfg.InboxPrefix,
 		"auth", cfg.AuthBase(),
 	)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

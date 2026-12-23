@@ -2,7 +2,7 @@
 
 项 内容
 文档版本 v1.1（精简实现版）
-状态 已实现（`provider/v0.1.0-beta.1`）——第 11 节验收项由测试与本地真实链路复核
+状态 已实现（`provider/v0.1.0-beta.2`）——第 11 节验收项由测试与本地真实链路复核
 适用范围 单一主数据域（客户）的 MDM + 本体整合最小实现
 存储基座 对象存储（OSS/S3 兼容）
 相对 v1.0 保留双闭环核心；后置 CAS/If-Match、通用约束引擎、关系解析、在线重建、查询 API
@@ -88,7 +88,7 @@ ontology/ 语义与规则唯一来源 人工维护；处理函数只读
 golden/customer/ 黄金记录与索引 处理函数读写
 mapping/ 源ID → MDM_ID 映射 处理函数读写
 counter/ MDM_ID 自增序号 处理函数读写
-inbox/ 原始数据投递区 上游写；处理函数消费后删除
+inbox/ 原始数据投递区 POST /records 或上游直写；处理函数消费后删除
 quarantine/ 异常隔离 处理函数写；人工处理
 
 —
@@ -165,6 +165,8 @@ relations 保留在 YAML 中，但不解析、不参与计算。
 · source_sys、source_id、data 必填；
 · source_sys、source_id 仅允许 [A-Za-z0-9_-]+；
 · data 为属性对象，按本体校验。
+
+对象名：REST 创建端点 `POST /records` 写入时用 `<source_sys>_<source_id>.json`（同名重投覆盖同一对象）；直接按文件级 PUT 写 inbox/ 时对象名由上游自定（建议唯一）。
 
 5.2 黄金记录 {mdm_id}.json
 
@@ -306,16 +308,17 @@ index 与记录不同步 写序：mapping 占位 → 黄金记录 → index；in
 
 8. 接口约定
 
-本期仅提供文件级接口：
+写入面提供一个 REST 创建端点 `POST /records`（公开、免鉴权、走 CORS）：请求体为第 5.1 节的父登记原始对象，服务端按第 5.1 节外壳与第 4 节本体口径先校验，通过后写 `inbox/<source_sys>_<source_id>.json` 并回 201 `{"object":"inbox/<source_sys>_<source_id>.json"}`；不合规回 400 `validation_failed`，读写失败回 500 `internal_error`。其余仍为文件级接口，不提供同步查询 API：
 
 接口 形式 说明
-数据接入 PUT inbox/*.json 触发或等待轮询处理
+数据接入（REST） POST /records 服务端先校验再写 inbox/<source_sys>_<source_id>.json；同名重投覆盖（幂等）
+数据接入（文件级） PUT inbox/*.json 上游直写，触发或等待轮询处理
 黄金记录读取 GET golden/customer/{mdm_id}.json 下游直读
 映射查询 GET mapping/{sys}/{id}.json 源ID反查 MDM_ID
 批量消费 直读 golden/customer/ 或按 index.json 过滤 供数仓/ES 抽取
 索引重建 离线脚本扫描 golden/customer/*.json 手工运行，不在线提供
 
-不提供同步查询 API。
+不提供同步查询 API；写入后仍由 `process` 子命令（或定时轮询）消费。
 
 —
 
@@ -354,6 +357,13 @@ error.json 示例：
 
 隔离后删除 inbox 原对象，避免重复处理。
 
+服务端提交侧校验与消费侧校验的关系：
+
+· `POST /records` 在提交时用同一套口径（第 5.1 节外壳 + 第 4 节本体）先校验：不合规直接回 400 `validation_failed`（`message` 写明哪条规则不过），不写 inbox 对象；合规则写 `inbox/<source_sys>_<source_id>.json` 回 201（同名重投覆盖同一对象，幂等）。
+· 提交侧通过不等于已入链：消费侧 `process` 仍按本清单重新校验（本体每次处理重读，提交后本体变化、mapping/识别字段冲突等仍会进 quarantine/ 并写 .error.json）。
+· 直接按文件级 PUT 写 inbox/ 的对象不走提交侧校验，全部由消费侧校验兜底。
+· 读本体失败、本体缺失/无效、写 inbox 失败一律在 `POST /records` 回 500 `internal_error`，不伪装成功。
+
 —
 
 10. 治理
@@ -379,6 +389,7 @@ error.json 示例：
 ☑ mapping 与识别字段冲突 → 进入 quarantine；
 ☑ mapping 占位后中断，重试可补建黄金记录且不新取号；
 ☑ relations 不参与计算，不影响处理结果；
+☑ `POST /records` 合规记录回 201 且落 inbox 对象、不合规回 400 且不写入、同名重投幂等覆盖、读写失败回 500；
 ☑ index.json 损坏时停止消费；手工运行重建脚本可从 golden/customer/ 重建；
 ☑ 处理侧单消费者串行，未使用数据库、消息队列、推理机。
 

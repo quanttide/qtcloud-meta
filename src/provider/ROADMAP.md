@@ -1,6 +1,13 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-beta.1` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`），以及按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`）。
+当前版本 `0.1.0-beta.2` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`），以及唯一的 REST 写入端点 `POST /records`。
+
+## 已做（`0.1.0-beta.2`：REST 创建端点 `POST /records`）
+
+- [x] `POST /records`（公开、免鉴权、走 CORS）：请求体为父登记原始对象（`source_sys` / `source_id` / `data`，与 inbox 对象同形）；按现有 `ontology` + `mdm` 口径先校验（必填、`[A-Za-z0-9_-]+` 格式、本体属性子集），不合规回 400 `validation_failed` 且 `message` 写明规则、不写 inbox。
+- [x] 合规则写 `inbox/<source_sys>_<source_id>.json` 并回 201 `{"object":"inbox/<source_sys>_<source_id>.json"}`；同名重投覆盖同一对象（幂等、不积垃圾）；读本体失败或写 inbox 失败回 500 `internal_error`，不伪装成功；`file` / `oss` 两驱同形。
+- [x] 不新增查询端点（list/get）：写入后仍由 `process` 子命令消费；提交侧与消费侧共用 `mdm.ValidateInbox` 口径，直接文件级 PUT 的 inbox 对象仍由消费侧校验兜底。
+- [x] 测试与文档：`internal/api` 覆盖 201 落盘字段回读、三类校验 400 不写入、重投幂等、5xx 错误；README、`docs/api-references/provider.md`、`docs/dev-guide/provider.md` 同步；CHANGELOG 新增 `provider/v0.1.0-beta.2`、`internal/version` = `0.1.0-beta.2`。
 
 ## 已做（`0.1.0-beta.1`：主数据 + 配套本体 MVP）
 
@@ -29,4 +36,4 @@
 - 不新增身份体系、不发令牌、不自建用户表：身份判定一律回查身份云（`identity.Client.UserInfo`）。
 - 不部署关系型 / NoSQL / 图数据库，不引入推理机、消息队列；不为未来能力预埋空端点或占位路由。
 - 不引入第二套配置前缀、不清空 oss 凭证校验、不静默降级存储驱动。
-- MVP 处理侧保持串行、无 CAS/If-Match；不提供同步校验/查询/处理触发/在线重建 API。
+- MVP 处理侧保持串行、无 CAS/If-Match；写入面仅 `POST /records` 一个 REST 创建端点，不提供同步查询／处理触发／在线重建 API。

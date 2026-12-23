@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +25,9 @@ func TestWithCORS(t *testing.T) {
 		}
 		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
 			t.Errorf("Allow-Origin = %q，想要 *", got)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "POST") {
+			t.Errorf("Allow-Methods = %q，应放行 POST", got)
 		}
 		if rec.Body.Len() != 0 {
 			t.Errorf("预检不该有响应体，实际 %q", rec.Body.String())

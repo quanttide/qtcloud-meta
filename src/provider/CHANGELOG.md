@@ -10,6 +10,14 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-beta.2] - 2026-12-24
+
+### Added
+
+- REST 创建端点 `POST /records`（公开、免鉴权、走 CORS，不新增同步查询端点）：请求体是一条父登记原始对象（`source_sys` / `source_id` / `data`，与 inbox 对象同形）；服务端按现有 `ontology` + `mdm` 口径先校验（必填、`[A-Za-z0-9_-]+` 格式、本体属性子集），不合规回 400 `validation_failed`（`message` 写明规则，如 `required：name 不可为空`），合规则写入 `inbox/<source_sys>_<source_id>.json` 并回 201 `{"object":"inbox/<source_sys>_<source_id>.json"}`；同 `source_sys` + `source_id` 重投覆盖写同一 inbox 对象（幂等、不积垃圾）；读本体失败或写 inbox 失败回 500 `internal_error`，不伪装成功。写入后仍由 `process` 子命令消费。
+- `internal/mdm` 导出 `ValidateInbox` 与 `Layout.InboxKey`，提交侧与消费侧共用同一套校验口径与 inbox 命名规则；`internal/api` 新增 `records.go`；CORS 放行 `POST`；`cmd/server` 装配记录端点并复用同一驱动/路径的 store（`file` / `oss` 两驱均能写 inbox）。
+- 测试：`internal/api/records_test.go`（httptest + 假 store，无真实网络）覆盖合规记录 201 且 inbox 对象落地并字段一致、违必填/违格式/违属性各 400 且不写入、同名重投 201 且对象数不增、写失败/读本体失败/本体缺失 5xx；既有 `/healthz`、`/version`、`/me`、`/categories`、CORS 测试保持全绿。
+
 ## [provider/v0.1.0-beta.1] - 2026-12-24
 
 ### Added
