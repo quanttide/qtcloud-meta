@@ -2,6 +2,24 @@
 
 本子包（`src/studio`）的版本变更；仓库级大变更才进根 CHANGELOG。发布打 tag `studio/vX.Y.Z`。
 
+## [Unreleased]
+
+## [0.1.0-beta.1] - 2026-12-24
+
+### 新增
+
+- 只读工作台开工（Flutter Web，Material 3）：三页导航**概览 / 实例 / 本体**，全部只读、无写操作、无登录。
+  - 概览：黄金记录、映射对象、Inbox 待处理、隔离区四个计数（来自 `ListObjects`，页面标注非实时）与最近黄金记录、待处理 Inbox、隔离区列表；点「查看」只读打开对象原文。
+  - 实例：按 `mdm_id`、识别字段 `credit_code`、`source_sys:source_id` 三种精确查询，未命中显示「未找到」；列举 `golden/customer/`（排除 `index.json`）。
+  - 本体：只读展示 `ontology/customer.yaml` 原文，缺失显示「本体文件缺失」。
+- 数据层 `StudioRepo` 抽象 + 两个实现：内置样例（默认，不联网，供 Web 构建与无凭据演示）、对象存储 OSS/S3 兼容只读实现（SigV4，`ListObjectsV2` + `GET object`，桶名与凭据走 `--dart-define`）。
+- 内置样例按 `docs/dev-guide/provider.md` 对象布局与字段口径（黄金记录、索引、映射、inbox、隔离区与 `.error.json`、本体）。
+- `flutter test` widget 测试：三页渲染、概览计数取自 repo、实例两种入口查询命中与未命中、本体原文与缺失提示，均用样例 repo 不联网。
+
+### 变更
+
+- `pubspec.yaml` 版本 `0.1.0-alpha.1` → `0.1.0-beta.1`，补 Flutter 依赖与 `web/` 平台骨架（Material 3，seed `#1677FF`）。
+
 ## [0.1.0-alpha.1] - 2026-11-02
 
 ### 新增

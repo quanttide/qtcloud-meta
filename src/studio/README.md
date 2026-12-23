@@ -1,12 +1,51 @@
 # studio
 
-量潮元数据工作台（Flutter 桌面 + Web，规划中）。当前状态：**交互设计定稿，未开工**——设计文档在 [`docs/dev-guide/studio.md`](../../docs/dev-guide/studio.md)：
+量潮元数据工作台（Flutter Web，只读）。界面设计正本见 [`docs/api-references/studio.md`](../../docs/api-references/studio.md)，分栏与样式约定见 [`docs/dev-guide/studio.md`](../../docs/dev-guide/studio.md)。
 
-- 三栏骨架：NavigationRail → 清单面板 → 详情区，设置沉底；
-- 导航分区摆定义过的名词：**范式**（领域内或跨领域的结构）、**范畴**（标准范畴九宫格）、**属性**（属性标准），动作住工具带；
-- 归属原则与详情工具带三规矩（安静、主行动唯一、靠右）；
-- **范畴维护页**：编辑机读表、保存、跑校准；增删改名只列「待回正本」，gallery 正本不代改。
+## 跑法与构建
 
-设计风格沿用 qtcloud-media-studio。范畴的读写分工：展示在 [lite](../lite/)（网页版只读展示），维护在本工作台。
+Flutter 工具在本机 `~/flutter/bin/flutter`（不在默认 PATH）：
+
+```bash
+cd src/studio
+~/flutter/bin/flutter pub get
+~/flutter/bin/flutter run -d chrome        # 本地运行（默认内置样例）
+~/flutter/bin/flutter analyze
+~/flutter/bin/flutter test
+~/flutter/bin/flutter build web --release  # 产物在 build/web/
+```
+
+## 三页（全部只读，无写操作、无登录）
+
+| 页 | 内容 |
+|:--|:--|
+| 概览 | 四个计数卡片（黄金记录、映射对象、Inbox 待处理、隔离区）与最近对象列表；计数来自 `ListObjects` 列举，**非实时**（页面有标注）；点「查看」只读打开对象原文。 |
+| 实例 | 三种精确查询：`mdm_id`（`MDM-C-000123`）、识别字段 `credit_code`（经 `golden/customer/index.json`）、`source_sys:source_id`（经 `mapping/{sys}/{id}.json`）；未命中显示「未找到」；下方列举 `golden/customer/`（排除 `index.json`）。 |
+| 本体 | 只读展示 `ontology/customer.yaml` 原文；文件不存在时显示「本体文件缺失」。 |
+
+不进一级菜单：`inbox/`、`quarantine/`、`mapping/`（从概览与实例页进入）。顶栏「刷新」重读列举与对象。
+
+## 数据源
+
+provider 规格明确不提供同步查询 API，工作台只走文件级读面（`ListObjects`、`GET object`）。数据层是一个抽象 `StudioRepo` + 两个实现：
+
+1. **内置样例**（`lib/sample_data.dart`，默认）：不联网，含合规黄金记录、索引、映射、inbox、隔离区与本体样例；字段名与路径照 `docs/dev-guide/provider.md` 第 3–5、9 节。供 Web 构建、无凭据演示与测试使用。
+2. **对象存储（OSS/S3 兼容）**（`lib/oss_repo.dart`）：SigV4 签名的 `ListObjectsV2` 与 `GET object`。桶名与凭据走构建期 `--dart-define`（桌面/本地同法注入），变量名沿用 provider：
+
+   ```bash
+   ~/flutter/bin/flutter build web --release \
+     --dart-define=QTCLOUD_OSS_ENDPOINT=oss-cn-hangzhou.aliyuncs.com \
+     --dart-define=QTCLOUD_META_STORE_PATH=<bucket> \
+     --dart-define=QTCLOUD_OSS_ACCESS_KEY_ID=<id> \
+     --dart-define=QTCLOUD_OSS_ACCESS_KEY_SECRET=<secret> \
+     --dart-define=QTCLOUD_OSS_REGION=cn-hangzhou \
+     --dart-define=STUDIO_OBJECT_PREFIX=data/
+   ```
+
+   配置了凭据即走对象存储，否则自动用内置样例；页头「数据源」标明当前来源。
+
+## 边界
+
+只读：不写对象、不触发处理、不重放隔离对象、不编辑本体；不新增服务端接口；不做登录与实时计数。
 
 版本与发布按子包惯例：tag `studio/vX.Y.Z`，版本见 [CHANGELOG.md](CHANGELOG.md)。

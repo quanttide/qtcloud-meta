@@ -1,7 +1,22 @@
 name: qtcloud_meta_studio
-description: 量潮元数据工作台（设计定稿，实现未开工）
+description: 量潮元数据工作台（只读：概览 / 实例 / 本体）
 publish_to: none
-version: 0.1.0-alpha.1
+version: 0.1.0-beta.1
 
 environment:
   sdk: ^3.0.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+  crypto: ^3.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
