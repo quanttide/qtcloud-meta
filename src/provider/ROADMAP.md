@@ -1,6 +1,14 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-beta.3` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`）。服务端只提供只读端点，不提供写入/查询 HTTP API，数据面是对象存储文件级接口。
+当前版本 `0.1.0-beta.4` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按 `docs/dev-guide/provider.md` v1.1 精简实现版落地的客户主数据 + 配套本体 MVP（子命令 `process` / `rebuild-index`），以及 REST 风格主数据读写口（读面公开：`/ontology`、`/golden`、`/golden/{mdm_id}`、`/golden/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden` 需 Bearer 且同步校验处理）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+
+## 已做（`0.1.0-beta.4`：REST 风格主数据读写口）
+
+- [x] 六项读端点（公开、免鉴权）：`GET /ontology`（本体原文）、`GET /golden`（列举黄金记录，排除 `index.json`，可选 `?limit=`）、`GET /golden/{mdm_id}`（单条，格式非法 400、不存在 404）、`GET /golden/index`（倒排索引原文）、`GET /mapping/{source_sys}/{source_id}`（映射查询）、`GET /quarantine`（列表含 `.error.json` 的 `rule`/`reason`）与 `GET /quarantine/{name}`（单个隔离对象原文）。
+- [x] 写面 `POST /golden`：`Authorization: Bearer` 回查身份云 `/userinfo` 判人（401 `authorization_required`/`token_revoked`/`token_expired`、502 `auth_upstream_unavailable`）；请求体同规格第 5.1 节；先按外壳与本体校验，不过 400 `validation_failed`（规则与原因、不落对象）；通过后复用 `process` 同一份 `internal/mdm` 逻辑同步完成，新建或合并 201 `{"mdm_id":"...","action":"created|merged"}`，冲突进隔离并写 `.error.json` 回 422 `quarantined`。
+- [x] 资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`；对象键与前缀仍走 `internal/config`；store `file`/`oss` 两驱同形；读失败报错不伪装空。
+- [x] 测试（httptest + 假 store + 假身份云，无真实网络）：读端点 200/404 与参数 400、`POST /golden` 新建/合并/幂等/校验 400/隔离 422/鉴权 401 与 502/故障 500；既有测试全绿；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
+- [x] 文档与版本：`docs/api-references/provider.md` 改为 REST 端点表 + 逐资源示例 + 错误表 + 鉴权口径；`docs/dev-guide/provider.md` 第 8、9、11 节同步；README 路由表/CORS/验证命令同步；CHANGELOG 新增 `provider/v0.1.0-beta.4`、`internal/version` = `0.1.0-beta.4`。
 
 ## 已做（`0.1.0-beta.3`：下线写入端点 `POST /records`）
 
@@ -43,4 +51,4 @@
 - 不新增身份体系、不发令牌、不自建用户表：身份判定一律回查身份云（`identity.Client.UserInfo`）。
 - 不部署关系型 / NoSQL / 图数据库，不引入推理机、消息队列；不为未来能力预埋空端点或占位路由。
 - 不引入第二套配置前缀、不清空 oss 凭证校验、不静默降级存储驱动。
-- MVP 处理侧保持串行、无 CAS/If-Match；服务端不提供写入/同步查询／处理触发／在线重建 HTTP API，写入走对象存储文件级接口。
+- MVP 处理侧保持串行、无 CAS/If-Match；服务端不提供检索/复杂查询、处理触发、在线索引重建、隔离重放 HTTP API；写面只有 `POST /golden`（需 Bearer）。

@@ -9,10 +9,12 @@ import (
 )
 
 // Router 路由表（Go 1.22+ 方法 + 路径模式）。路径不带 /api/v1 一类前缀，
-// 资源直挂根路径。本版只有只读端点：存活/版本/身份回查与范畴只读端点；
-// 不提供写入或同步查询 API，数据面是对象存储文件级接口，消费仍由
-// process 子命令完成。
-func Router(auth *identity.Client, cats *Categories) http.Handler {
+// 资源直挂根路径。资源名只用 ontology / golden / mapping / quarantine /
+// index；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：
+//   - 读面公开：/healthz、/version、/categories*、/ontology、/golden*、
+//     /golden/index、/mapping/{source_sys}/{source_id}、/quarantine*；
+//   - 写面只有 POST /golden，按身份云回查判人（Bearer）。
+func Router(auth *identity.Client, cats *Categories, data *DataHandler) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", handleHealthz)
@@ -22,6 +24,17 @@ func Router(auth *identity.Client, cats *Categories) http.Handler {
 	catsHandler := NewCategoriesHandler(cats)
 	mux.HandleFunc("GET /categories", catsHandler.ServeList)
 	mux.HandleFunc("GET /categories/{name}", catsHandler.ServeGET)
+
+	if data != nil {
+		mux.HandleFunc("GET /golden", data.ServeGoldenList)
+		mux.HandleFunc("GET /golden/index", data.ServeIndex)
+		mux.HandleFunc("GET /golden/{mdm_id}", data.ServeGolden)
+		mux.HandleFunc("GET /mapping/{source_sys}/{source_id}", data.ServeMapping)
+		mux.HandleFunc("GET /ontology", data.ServeOntology)
+		mux.HandleFunc("GET /quarantine", data.ServeQuarantineList)
+		mux.HandleFunc("GET /quarantine/{name}", data.ServeQuarantineObject)
+		mux.HandleFunc("POST /golden", data.SubmitHandler(auth))
+	}
 
 	return mux
 }

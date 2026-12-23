@@ -1,392 +1,391 @@
-客户主数据 MDM 服务端 API 文档
+# 客户主数据 MDM 服务端 API 文档
 
-项 内容
-文档版本 v1.1
-对应规格 《基于 OSS 的主数据与本体整合 MVP 规格书（精简实现版）》v1.1
-API 类型 对象存储文件级 API（服务端不提供写入/查询 HTTP API），不新增同步查询 API
-存储基座 OSS/S3 兼容
-状态 已实现（`provider/v0.1.0-beta.3`）；处理入口是 provider 的 `process` / `rebuild-index` 子命令，不经网关
+| 项 | 内容 |
+|---|---|
+| 文档版本 | v1.2 |
+| 对应规格 | 《基于 OSS 的主数据与本体整合 MVP 规格书（精简实现版）》v1.1 |
+| API 类型 | REST 风格资源读写口（provider 网关端点），数据面仍是对象存储对象 |
+| 存储基座 | OSS/S3 兼容 |
+| 状态 | 已实现（`provider/v0.1.0-beta.4`） |
 
-—
+---
 
-1. 范围与约束
+## 1. 定位
 
-本文档描述服务端对外暴露的接口：写入面与读面均为对象存储文件级 API，服务端不提供写入/查询 HTTP API；不引入数据库、消息队列或同步查询 API。
+**数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。**
 
-本期提供：
+资源名只用原始建模里的五个：`ontology`（本体）、`golden`（黄金记录）、`mapping`（映射）、`quarantine`（隔离区）、`index`（倒排索引）。服务端不新增数据库、消息队列或检索/复杂查询 API；REST 读写口直接读写桶里的既有对象：
 
-· 数据接入（文件级）：直接向 inbox/ 写入 JSON 对象；
-· 黄金记录读取：读取 golden/customer/{mdm_id}.json；
-· 映射查询：读取 mapping/{source_sys}/{source_id}.json；
-· 倒排索引读取：读取 golden/customer/index.json；
-· 批量消费：列举并读取 golden/customer/ 下对象；
-· 运维只读：读取 quarantine/ 下隔离对象与 error.json。
+| REST 资源 | 对象存储对象 |
+|---|---|
+| `ontology` | `ontology/customer.yaml` |
+| `golden` | `golden/customer/{mdm_id}.json` |
+| `index` | `golden/customer/index.json` |
+| `mapping` | `mapping/{source_sys}/{source_id}.json` |
+| `quarantine` | `quarantine/{原名}_{UTC时间戳}.json` 与 `.error.json` |
 
-本期不提供：
+写面只有 `POST /golden` 一条：同步完成校验、识别、新建或合并、写映射 / 黄金记录 / 索引 / 计数器；`process` 与 `rebuild-index` 子命令保留。读面全部公开、免鉴权。
 
-· 写入/查询 HTTP API（含独立同步校验 API：提交侧校验由上游在写 inbox/ 前自行完成，消费侧仍按本体兜底校验）；
-· 同步查询/搜索 API；
-· 在线索引重建 API；
-· 处理触发 API；
-· 变更历史/审计 API。
+---
 
-异步语义：文件级 PUT inbox/*.json 返回成功仅表示对象已落地，不表示业务校验通过；处理结果通过 golden/、mapping/、quarantine/ 中的对象判断。
+## 2. 基础约定
 
-—
-
-2. 基础约定
-
-2.1 Base URL
+### 2.1 Base URL
 
 ```text
-https://{bucket}.{oss-endpoint}
+https://api.quanttide.com/qtcloud-meta
 ```
 
-示例：
+所有路径直挂根路径，不带 `/api/v1` 前缀。
 
-```text
-https://qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
-```
+### 2.2 编码与时间
 
-本项目另有一个标准 API 网关根：`https://api.quanttide.com/qtcloud-meta`，已上线只读端点 `GET /healthz`、`GET /version`、`GET /me`（透传 `Authorization` 回查身份云）、`GET /categories`、`GET /categories/{name}`；不提供写入/查询 HTTP API。本文文件级接口不经网关，直接读写对象存储；处理经 `process`、索引重建经 `rebuild-index`。
+- 请求/响应体：`application/json; charset=utf-8`（`GET /ontology` 为 `text/yaml; charset=utf-8`）；
+- 时间：ISO 8601 UTC，如 `2026-12-24T10:00:00Z`；
+- `source_sys`、`source_id` 仅允许 `[A-Za-z0-9_-]+`；
+- `mdm_id` 格式：`^MDM-C-\d{6}$`；
+- 隔离对象名：`{原名}_{UTC时间戳}.json` 或 `.error.json`，仅允许 `[A-Za-z0-9._-]`。
 
-2.2 认证
+### 2.3 认证
 
-文件级接口使用 OSS/S3 兼容认证方式：
+| 面 | 口径 |
+|---|---|
+| 读面（全部 `GET`） | 公开、免鉴权（`/healthz`、`/version`、`/categories*`、`/ontology`、`/golden*`、`/mapping/*`、`/quarantine*`） |
+| `/me` | 透传 `Authorization` 回查身份云 `/userinfo` |
+| 写面 `POST /golden` | 必须 `Authorization: Bearer <token>`，服务端回查身份云 `/userinfo` 判人；失败一律按身份云码表回 401（`authorization_required` / `token_revoked` / `token_expired`，带 `WWW-Authenticate` 挑战头）或 502（`auth_upstream_unavailable`） |
 
-· AccessKey + 签名；
-· 或 STS 临时凭证。
+不新增自建登录，不发令牌，不自建用户表；身份判定不本地化。
 
-网关上的 `/healthz`、`/version`、`/categories`、`/categories/{name}` 同口径：公开、不校验身份；`/me` 透传 `Authorization` 回查身份云。服务端不新增应用层鉴权。上游按对象存储侧要求在写 inbox/ 前自行按第 5.1 节外壳与第 4 节本体校验，需具备 PutObject 权限；下游读 golden/、mapping/ 需具备 GetObject/ListObjects 权限。
+### 2.4 错误响应
 
-2.3 编码与时间
-
-· 请求/响应体：application/json; charset=utf-8；
-· 时间：ISO 8601 UTC，如 2026-12-24T10:00:00Z；
-· 路径参数需 URL 编码；
-· source_sys、source_id 仅允许 [A-Za-z0-9_-]+；
-· mdm_id 格式：^MDM-C-\d{6}$；
-· 文件名建议：[A-Za-z0-9._-]+\.json；由上游自定，建议唯一。
-
-2.4 幂等
-
-· 同一 source_sys + source_id 重复投递：服务端按 mapping 判重，不产生重复黄金记录；
-· 同一 inbox 对象名重复 PUT 会覆盖未处理对象，上游应保证文件名唯一；
-· 重复投递不得依赖 PUT 返回判断业务成功。
-
-—
-
-3. 接口总览
-
-接口 方法 路径 说明
-数据接入 PUT /inbox/{object_name} 投递原始数据，异步处理
-黄金记录读取 GET /golden/customer/{mdm_id}.json 读取单条黄金记录
-映射查询 GET /mapping/{source_sys}/{source_id}.json 源ID反查 MDM_ID
-索引读取 GET /golden/customer/index.json 读取倒排索引
-批量列举 GET /?list-type=2&prefix=golden/customer/ 列举黄金记录对象
-隔离对象读取 GET /quarantine/{object_name} 运维只读
-隔离错误读取 GET /quarantine/{object_name}.error.json 运维只读
-
-—
-
-4. 数据接入
-
-4.1 PUT /inbox/{object_name}
-
-投递一条原始客户数据，触发或等待服务端轮询处理。
-
-请求头
-
-```http
-Content-Type: application/json
-```
-
-路径参数
-
-参数 类型 必填 说明
-object_name string 是 建议唯一，如 crm_C100_20261224T100000Z.json
-
-请求体
+统一形状：
 
 ```json
 {
-  ”source_sys“: ”crm“,
-  ”source_id“: ”C100“,
-  ”synced_at“: ”2026-12-24T10:00:00Z“,
-  ”data“: {
-    ”credit_code“: ”91310000MA1KXXXX“,
-    ”name“: ”某某科技有限公司“,
-    ”cust_type“: ”企业“,
-    ”phone“: ”13800000000“
+  "error": {
+    "code": "not_found",
+    "message": "黄金记录不存在：MDM-C-999999"
   }
 }
 ```
 
-字段说明
+---
 
-字段 类型 必填 说明
-source_sys string 是 源系统标识，[A-Za-z0-9_-]+
-source_id string 是 源系统内ID，[A-Za-z0-9_-]+
-synced_at string 否 源同步时间，UTC
-data object 是 客户属性对象，按本体校验
+## 3. 端点总览
 
-成功响应
+| 方法 | 路径 | 用途 | 成功码 |
+|---|---|---|---|
+| GET | `/healthz` | 存活检查，响应体 `ok\n` | 200 |
+| GET | `/version` | 版本号 `{"version":"..."}` | 200 |
+| GET | `/me` | 当前登录人账号信息（Bearer 回查身份云） | 200 |
+| GET | `/categories` | 标准范畴全集（`categories.json` 原文） | 200 |
+| GET | `/categories/{name}` | 单条范畴 | 200 |
+| GET | `/ontology` | 本体文件原文（YAML） | 200 |
+| GET | `/golden` | 列举黄金记录（排除 `index.json`），可选 `?limit=` | 200 |
+| GET | `/golden/{mdm_id}` | 单条黄金记录原文 | 200 |
+| GET | `/golden/index` | 倒排索引原文 | 200 |
+| GET | `/mapping/{source_sys}/{source_id}` | 源 ID 反查 MDM_ID | 200 |
+| GET | `/quarantine` | 隔离区列表（含 `.error.json` 的 `rule` / `reason`） | 200 |
+| GET | `/quarantine/{name}` | 单个隔离对象原文 | 200 |
+| POST | `/golden` | 同步写入一条待判数据（需 Bearer） | 201 |
+
+---
+
+## 4. 读端点
+
+读端点全部公开、免鉴权；对象不存在回 404 `not_found`；存储读/列举失败回 500 `internal_error`，**不伪装成空**。
+
+### 4.1 GET /ontology
+
+返回本体文件原文。
 
 ```http
-200 OK
+GET /ontology HTTP/1.1
+Host: api.quanttide.com
 ```
 
-或 OSS 兼容实现返回 201 Created。响应体为空或由 OSS 返回。
+```http
+200 OK
+Content-Type: text/yaml; charset=utf-8
+```
 
-失败响应
+```yaml
+entity: 客户
+identity:
+  by: credit_code
+  on_conflict: quarantine
+attributes:
+  credit_code: {type: string, required: true, unique: true}
+  name:         {type: string, required: true}
+  cust_type:    {type: enum, values: [企业, 个人]}
+  phone:        {type: string, pattern: "^1[0-9]{10}$"}
+constraints:
+  - "cust_type=企业 时 credit_code 必填"
+  - "name 不可为空"
+```
 
-HTTP 错误码 场景
-400 InvalidArgument 路径/请求格式非法
-403 AccessDenied 无 PutObject 权限
-404 NoSuchBucket Bucket 不存在
+失败：本体文件不存在 404 `not_found`；读失败 500 `internal_error`。
 
-业务校验失败不会在此接口同步返回，而是异步进入 quarantine/。
+### 4.2 GET /golden
 
-处理结果判定
+列举黄金记录，按对象键字典序返回 JSON 数组，**排除 `index.json`** 与目录占位对象。可选查询参数 `limit`（正整数）截断条数。
 
-结果 判定
-成功新增/合并 inbox 原对象被删除；golden/customer/{mdm_id}.json、mapping/... 存在或更新
-校验失败/冲突 inbox 原对象被删除；quarantine/{原名}_{时间戳}.json 与 .error.json 存在
-尚未处理 inbox 对象仍存在
-处理中断 inbox 对象可能仍存在；重试幂等
-
-—
-
-—
-
-5. 黄金记录读取
-
-5.1 GET /golden/customer/{mdm_id}.json
-
-读取单条黄金记录。
-
-路径参数
-
-参数 类型 必填 说明
-mdm_id string 是 如 MDM-C-000123
-
-成功响应
+```http
+GET /golden?limit=2 HTTP/1.1
+Host: api.quanttide.com
+```
 
 ```http
 200 OK
-Content-Type: application/json
+Content-Type: application/json; charset=utf-8
+```
+
+```json
+[
+  {
+    "mdm_id": "MDM-C-000123",
+    "credit_code": "91310000MA1KXXXX",
+    "name": "某某科技有限公司",
+    "cust_type": "企业",
+    "phone": "13800000000",
+    "sources": [
+      {"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}
+    ],
+    "updated_at": "2026-12-24T10:00:00Z"
+  }
+]
+```
+
+无记录时返回空数组 `[]`。`limit` 非正整数回 400 `invalid_argument`；列举或读取失败回 500 `internal_error`（损坏对象也报错，不静默跳过）。
+
+### 4.3 GET /golden/{mdm_id}
+
+返回单条黄金记录原文。
+
+```http
+GET /golden/MDM-C-000123 HTTP/1.1
+Host: api.quanttide.com
+```
+
+```http
+200 OK
+Content-Type: application/json; charset=utf-8
 ```
 
 ```json
 {
-  ”mdm_id“: ”MDM-C-000123“,
-  ”credit_code“: ”91310000MA1KXXXX“,
-  ”name“: ”某某科技有限公司“,
-  ”cust_type“: ”企业“,
-  ”phone“: ”13800000000“,
-  ”sources“: [
-    {”sys“: ”crm“, ”id“: ”C100“, ”synced_at“: ”2026-12-24T10:00:00Z“}
+  "mdm_id": "MDM-C-000123",
+  "credit_code": "91310000MA1KXXXX",
+  "name": "某某科技有限公司",
+  "cust_type": "企业",
+  "phone": "13800000000",
+  "sources": [
+    {"sys": "crm", "id": "C100", "synced_at": "2026-12-24T10:00:00Z"}
   ],
-  ”updated_at“: ”2026-12-24T10:00:00Z“
+  "updated_at": "2026-12-24T10:00:00Z"
 }
 ```
 
-失败响应
+失败：`mdm_id` 不符合 `^MDM-C-\d{6}$` 回 400 `invalid_argument`；不存在回 404 `not_found`；读失败 500 `internal_error`。
 
-HTTP 错误码 场景
-404 NoSuchKey 黄金记录不存在
-403 AccessDenied 无读取权限
+### 4.4 GET /golden/index
 
-—
-
-6. 映射查询
-
-6.1 GET /mapping/{source_sys}/{source_id}.json
-
-源系统ID反查 MDM_ID。
-
-路径参数
-
-参数 类型 必填 说明
-source_sys string 是 源系统标识
-source_id string 是 源系统内ID
-
-成功响应
-
-```json
-{
-  ”mdm_id“: ”MDM-C-000123“,
-  ”source_sys“: ”crm“,
-  ”source_id“: ”C100“
-}
-```
-
-失败响应
-
-HTTP 错误码 场景
-404 NoSuchKey 映射不存在
-403 AccessDenied 无读取权限
-
-—
-
-7. 倒排索引读取
-
-7.1 GET /golden/customer/index.json
-
-读取识别字段值到 MDM_ID 的倒排索引。
-
-成功响应
-
-```json
-{
-  ”91310000MA1KXXXX“: ”MDM-C-000123“,
-  ”91310000MA1KYYYY“: ”MDM-C-000124“
-}
-```
-
-说明
-
-· 仅建议下游批量抽取使用；
-· 索引损坏时服务端停止消费，由数据负责人运行离线重建脚本；
-· 不提供在线重建 API。
-
-—
-
-8. 批量列举黄金记录
-
-8.1 GET /?list-type=2&prefix=golden/customer/
-
-使用 OSS/S3 ListObjectsV2 列举黄金记录对象，供数仓/ES 抽取。
-
-查询参数
-
-参数 类型 必填 说明
-list-type string 是 固定 2
-prefix string 是 固定 golden/customer/
-continuation-token string 否 分页令牌
-max-keys integer 否 每页数量，默认按 OSS 限制
-
-响应
-
-返回对象列表，包含 Key、Size、LastModified 等。下游按 Key 逐个 GET。
-
-说明
-
-· 不提供应用层分页查询 API；
-· 批量消费直接读取对象存储；
-· 建议过滤 index.json，只处理 {mdm_id}.json。
-
-—
-
-9. 隔离区只读接口
-
-数据负责人可通过对象存储只读访问：
-
-```text
-GET /quarantine/{原名}_{UTC时间戳}.json
-GET /quarantine/{原名}_{UTC时间戳}.error.json
-```
-
-error.json 示例：
-
-```json
-{
-  ”source_object“: ”inbox/crm_C100_20261224T100000Z.json“,
-  ”failed_at“: ”2026-12-24T10:00:00Z“,
-  ”source_sys“: ”crm“,
-  ”source_id“: ”C100“,
-  ”rule“: ”required“,
-  ”reason“: ”name 不可为空“
-}
-```
-
-本期不提供在线处理/重放隔离对象的 API；人工处理后按需重新投递 inbox/。
-
-—
-
-10. 通用错误码
-
-文件级接口错误码：
-
-HTTP 错误码 说明
-400 InvalidArgument 参数或路径非法
-403 AccessDenied 无权限
-404 NoSuchKey 对象不存在
-404 NoSuchBucket Bucket 不存在
-409 BucketAlreadyExists 仅建桶场景
-500 InternalError 对象存储内部错误
-503 ServiceUnavailable 服务暂不可用，可重试
-
-文件级 PUT /inbox 不返回业务校验错误，统一异步写入 quarantine/*.error.json；提交侧校验由上游写 inbox/ 前自行完成，消费侧仍会按本体重新校验并隔离异常。网关只读端点错误码（统一形状 `{"error":{"code","message"}}`）：资源不存在用 `not_found`（404），身份错误按身份云码表，存储读写失败用 `internal_error`（500）。
-
-—
-
-11. 完整示例
-
-11.1 投递
+返回倒排索引原文（识别字段值 → MDM_ID）。
 
 ```http
-PUT /inbox/crm_C100_20261224T100000Z.json HTTP/1.1
-Host: qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
-Content-Type: application/json
+GET /golden/index HTTP/1.1
+Host: api.quanttide.com
+```
 
+```json
 {
-  ”source_sys“: ”crm“,
-  ”source_id“: ”C100“,
-  ”synced_at“: ”2026-12-24T10:00:00Z“,
-  ”data“: {
-    ”credit_code“: ”91310000MA1KXXXX“,
-    ”name“: ”某某科技有限公司“,
-    ”cust_type“: ”企业“,
-    ”phone“: ”13800000000“
+  "91310000MA1KXXXX": "MDM-C-000123",
+  "91310000MA1KYYYY": "MDM-C-000124"
+}
+```
+
+失败：索引不存在 404 `not_found`；读失败 500 `internal_error`。
+
+### 4.5 GET /mapping/{source_sys}/{source_id}
+
+源系统 ID 反查 MDM_ID。
+
+```http
+GET /mapping/crm/C100 HTTP/1.1
+Host: api.quanttide.com
+```
+
+```json
+{
+  "mdm_id": "MDM-C-000123",
+  "source_sys": "crm",
+  "source_id": "C100"
+}
+```
+
+失败：路径段不符合 `[A-Za-z0-9_-]+` 回 400 `invalid_argument`；映射不存在 404 `not_found`；读失败 500 `internal_error`。
+
+### 4.6 GET /quarantine
+
+返回隔离区对象列表，每行带对应 `.error.json` 的 `rule` 与 `reason`。
+
+```http
+GET /quarantine HTTP/1.1
+Host: api.quanttide.com
+```
+
+```json
+[
+  {
+    "name": "api_crm_C100_20261224T100000Z.json",
+    "rule": "conflict",
+    "reason": "识别字段 credit_code 与黄金记录不一致：已有=\"91310000MA1KOTHER\" 新值=\"91310000MA1KXXXX\"",
+    "failed_at": "2026-12-24T10:00:00Z",
+    "source_object": "POST /golden",
+    "source_sys": "crm",
+    "source_id": "C100"
+  }
+]
+```
+
+无对象时返回 `[]`。隔离对象存在但对应 `.error.json` 缺失时该行 `rule` / `reason` 为空；列举、读取失败或错误对象损坏回 500 `internal_error`。
+
+### 4.7 GET /quarantine/{name}
+
+返回单个隔离对象原文（数据对象或 `.error.json` 均可）。
+
+```http
+GET /quarantine/api_crm_C100_20260701T100000Z.json HTTP/1.1
+Host: api.quanttide.com
+```
+
+```json
+{
+  "source_sys": "crm",
+  "source_id": "C100",
+  "synced_at": "2026-12-24T10:00:00Z",
+  "data": {
+    "credit_code": "91310000MA1KXXXX",
+    "name": "某某科技有限公司"
   }
 }
 ```
 
-11.2 查询映射
+失败：对象名不合法回 400 `invalid_argument`；不存在 404 `not_found`；读失败 500 `internal_error`。
+
+---
+
+## 5. 写端点
+
+### 5.1 POST /golden
+
+同步提交一条待判数据：服务端先按本体与必需字段/格式校验，通过后用与 `process` 相同的处理逻辑（同一份 `internal/mdm` 代码）同步完成识别 → 新建或合并 → 写 `mapping` / 黄金记录 / `index` / `counter`；冲突等无法判定归属的情况写入隔离区（数据对象 + `.error.json`）。
+
+请求头：
 
 ```http
-GET /mapping/crm/C100.json HTTP/1.1
-Host: qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
+Authorization: Bearer <token>
+Content-Type: application/json
 ```
+
+请求体字段（外壳同规格第 5.1 节）：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `source_sys` | string | 是 | 源系统标识，`[A-Za-z0-9_-]+` |
+| `source_id` | string | 是 | 源系统内 ID，`[A-Za-z0-9_-]+` |
+| `synced_at` | string | 否 | 源同步时间，UTC；缺省取当前时间 |
+| `data` | object | 是 | 属性对象，按本体校验 |
+
+请求体示例：
 
 ```json
 {
-  ”mdm_id“: ”MDM-C-000123“,
-  ”source_sys“: ”crm“,
-  ”source_id“: ”C100“
+  "source_sys": "crm",
+  "source_id": "C100",
+  "synced_at": "2026-12-24T10:00:00Z",
+  "data": {
+    "credit_code": "91310000MA1KXXXX",
+    "name": "某某科技有限公司",
+    "cust_type": "企业",
+    "phone": "13800000000"
+  }
 }
 ```
 
-11.3 查询黄金记录
-
-```http
-GET /golden/customer/MDM-C-000123.json HTTP/1.1
-Host: qtcloud-meta-provider.oss-cn-hangzhou.aliyuncs.com
-```
+**新建或合并（201 Created）**
 
 ```json
 {
-  ”mdm_id“: ”MDM-C-000123“,
-  ”credit_code“: ”91310000MA1KXXXX“,
-  ”name“: ”某某科技有限公司“,
-  ”cust_type“: ”企业“,
-  ”phone“: ”13800000000“,
-  ”sources“: [
-    {”sys“: ”crm“, ”id“: ”C100“, ”synced_at“: ”2026-12-24T10:00:00Z“}
-  ],
-  ”updated_at“: ”2026-12-24T10:00:00Z“
+  "mdm_id": "MDM-C-000001",
+  "action": "created"
 }
 ```
 
-—
+`action` 取值：`created`（新建，取号并写 `mapping` / 黄金记录 / `index` / `counter`）或 `merged`（识别字段命中或同源同 ID 幂等重投，合并不新增 `mdm_id`）。
 
-12. 与规格的一致性声明
+**校验失败（400 validation_failed）**
 
-· 写入面与读面均为对象存储文件级接口，服务端不提供写入/查询 HTTP API（网关只有只读端点）；不新增同步查询/搜索 API；
-· 不提供独立同步校验 API；提交侧校验由上游在写 inbox/ 前按本规格完成，消费侧校验与隔离不变；
-· 处理触发由 OSS 事件或定时轮询完成，不暴露触发 API；
-· 索引重建为离线脚本，不提供在线 API；
-· 隔离区处理为人工运维，不提供在线重放 API；
-· 所有业务状态以对象存储中的 golden/、mapping/、quarantine/ 对象为准。
+外壳字段缺失/格式非法、非法 JSON、data 属性违反本体（必填 / 类型 / 枚举 / 正则 / 白名单约束）都回 400，**不落任何主数据对象**；`message` 写明规则与原因，形如：
 
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "required：name 不可为空"
+  }
+}
+```
+
+**冲突进隔离（422 quarantined）**
+
+通过校验但无法判定归属（如 `source_sys + source_id` 的映射与识别字段冲突、索引指向的黄金记录不一致等）时，写入 `quarantine/api_{source_sys}_{source_id}_{UTC时间戳}.json` 与 `.error.json`，回 422：
+
+```json
+{
+  "error": {
+    "code": "quarantined",
+    "message": "conflict：识别字段 credit_code 与黄金记录不一致：已有=\"91310000MA1KOTHER\" 新值=\"91310000MA1KXXXX\""
+  }
+}
+```
+
+**状态码语义汇总**
+
+| HTTP | code | 含义 |
+|---|---|---|
+| 201 | — | 已处理：`created` 或 `merged` |
+| 400 | `validation_failed` | 外壳或本体校验不过，未写主数据对象 |
+| 401 | `authorization_required` / `token_revoked` / `token_expired` | 缺令牌或令牌无效/撤销/过期（带 `WWW-Authenticate`） |
+| 422 | `quarantined` | 冲突进隔离区，已写隔离对象与 `.error.json` |
+| 500 | `internal_error` | 存储/本体/索引故障，未伪装成功 |
+| 502 | `auth_upstream_unavailable` | 身份云不可用 |
+
+---
+
+## 6. 错误码表
+
+错误体统一 `{"error":{"code","message"}}`。
+
+| HTTP | code | 场景 |
+|---|---|---|
+| 400 | `invalid_argument` | 路径参数/查询参数格式非法（`mdm_id`、`source_sys`/`source_id`、`limit`、隔离对象名） |
+| 400 | `validation_failed` | `POST /golden` 请求体外壳或本体数据校验不过 |
+| 401 | `authorization_required` | 缺 `Authorization` 或令牌无效（带 `WWW-Authenticate`） |
+| 401 | `token_revoked` | 令牌已撤销（带 `WWW-Authenticate`） |
+| 401 | `token_expired` | 令牌已过期（带 `WWW-Authenticate`） |
+| 404 | `not_found` | 资源对象不存在（本体、黄金记录、索引、映射、隔离对象、范畴） |
+| 422 | `quarantined` | `POST /golden` 校验通过但冲突，已进隔离区 |
+| 500 | `internal_error` | 存储读写/列举失败、本体或索引损坏等内部故障 |
+| 502 | `auth_upstream_unavailable` | 身份云不可用或上游响应异常 |
+
+---
+
+## 7. 与规格的一致性声明
+
+- REST 读写口建立在对象存储既有对象之上：`ontology/customer.yaml`、`golden/customer/{index.json,{mdm_id}.json}`、`mapping/{source_sys}/{source_id}.json`、`counter/customer_seq.txt`、`quarantine/`；不新增数据库、消息队列或第二套存储；
+- 资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`；
+- 读面公开、免鉴权；写面只有 `POST /golden`，按身份云回查判人；
+- 写面校验与 `process` 消费侧同一口径（同一份本体解析与校验代码），`POST /golden` 与 `process` 共用同一份 `internal/mdm` 识别、新建、合并、写序逻辑；
+- 不提供检索/复杂查询 API、在线索引重建 API、隔离区重放 API、处理触发 API；索引重建仍走离线 `rebuild-index`；
+- 读失败一律报错不伪装空；`file` 与 `oss` 两驱动同形；对象键与前缀仍走 `internal/config` 三段式配置。

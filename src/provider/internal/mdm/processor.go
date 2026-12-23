@@ -83,30 +83,33 @@ func (p *Processor) Process() (Result, error) {
 
 		rec, violation := parseInbox(raw)
 		if violation != nil {
-			if err := p.quarantine(key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
+			if err := p.quarantineInbox(key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
 				return res, err
 			}
 			res.Quarantined++
 			continue
 		}
 		if violation := ont.ValidateData(rec.Data); violation != nil {
-			if err := p.quarantine(key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
+			if err := p.quarantineInbox(key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
 				return res, err
 			}
 			res.Quarantined++
 			continue
 		}
 
-		outcome, rule, reason, err := p.applyRecord(ont, index, rec, key, now)
+		outcome, _, rule, reason, err := p.processRecord(ont, index, rec, now)
 		if err != nil {
 			return res, err
 		}
 		if outcome == outcomeQuarantine {
-			if err := p.quarantine(key, raw, rec, rule, reason, now); err != nil {
+			if err := p.quarantineInbox(key, raw, rec, rule, reason, now); err != nil {
 				return res, err
 			}
 			res.Quarantined++
 			continue
+		}
+		if err := p.st.Delete(key); err != nil {
+			return res, fmt.Errorf("删除 inbox 对象 %s 失败：%w", key, err)
 		}
 		if outcome == outcomeCreated {
 			res.Created++
@@ -133,7 +136,7 @@ func (p *Processor) loadOntology() (*ontology.Ontology, error) {
 }
 
 func (p *Processor) loadIndex() (map[string]string, error) {
-	key := p.layout.indexKey()
+	key := p.layout.IndexKey()
 	raw, found, err := p.st.Get(key)
 	if err != nil {
 		return nil, fmt.Errorf("读取索引 %s 失败：%w", key, err)
@@ -151,121 +154,109 @@ func (p *Processor) loadIndex() (map[string]string, error) {
 	return index, nil
 }
 
-func (p *Processor) applyRecord(ont *ontology.Ontology, index map[string]string, rec InboxRecord, objKey string, now time.Time) (outcome, rule, reason string, err error) {
+func (p *Processor) processRecord(ont *ontology.Ontology, index map[string]string, rec InboxRecord, now time.Time) (outcome, mdmID, rule, reason string, err error) {
 	fields := ont.KnownData(rec.Data)
 	idVal, ok := fields[ont.Identity.By]
 	if !ok || strings.TrimSpace(idVal) == "" {
-		return outcomeQuarantine, "identity", fmt.Sprintf("识别字段缺失：%s", ont.Identity.By), nil
+		return outcomeQuarantine, "", "identity", fmt.Sprintf("识别字段缺失：%s", ont.Identity.By), nil
 	}
 	src := Source{Sys: rec.SourceSys, ID: rec.SourceID, SyncedAt: rec.SyncedAt}
 	if strings.TrimSpace(src.SyncedAt) == "" {
 		src.SyncedAt = formatUTC(now)
 	}
 	nowStr := formatUTC(now)
-	mapKey := p.layout.mappingKey(rec.SourceSys, rec.SourceID)
+	mapKey := p.layout.MappingKey(rec.SourceSys, rec.SourceID)
 
 	mapRaw, mapFound, err := p.st.Get(mapKey)
 	if err != nil {
-		return "", "", "", fmt.Errorf("读取映射 %s 失败：%w", mapKey, err)
+		return "", "", "", "", fmt.Errorf("读取映射 %s 失败：%w", mapKey, err)
 	}
 	if mapFound {
 		mapping, err := parseMapping(mapRaw)
 		if err != nil {
-			return "", "", "", fmt.Errorf("解析映射 %s 失败：%w", mapKey, err)
+			return "", "", "", "", fmt.Errorf("解析映射 %s 失败：%w", mapKey, err)
 		}
-		mdmID := mapping.MDMID
-		gkey := p.layout.goldenKey(mdmID)
+		id := mapping.MDMID
+		gkey := p.layout.GoldenKey(id)
 		g, gFound, err := p.getGolden(gkey)
 		if err != nil {
-			return "", "", "", err
+			return "", "", "", "", err
 		}
 		if gFound {
 			existing := g.Fields[ont.Identity.By]
 			if existing != idVal {
-				return outcomeQuarantine, "conflict",
+				return outcomeQuarantine, "", "conflict",
 					fmt.Sprintf("识别字段 %s 与黄金记录不一致：已有=%q 新值=%q", ont.Identity.By, existing, idVal), nil
 			}
 			mergeGolden(g, fields, src, nowStr)
 			if err := p.putGolden(gkey, g); err != nil {
-				return "", "", "", err
+				return "", "", "", "", err
 			}
-			if err := p.setIndex(index, idVal, mdmID); err != nil {
-				return "", "", "", err
+			if err := p.setIndex(index, idVal, id); err != nil {
+				return "", "", "", "", err
 			}
-			if err := p.st.Delete(objKey); err != nil {
-				return "", "", "", fmt.Errorf("删除 inbox 对象 %s 失败：%w", objKey, err)
-			}
-			return outcomeMerged, "", "", nil
+			return outcomeMerged, id, "", "", nil
 		}
 		// mapping 占位后中断：按 mapping 里的 mdm_id 补建黄金记录，不新取号。
-		if existing, taken := index[idVal]; taken && existing != mdmID {
-			return outcomeQuarantine, "conflict",
+		if existing, taken := index[idVal]; taken && existing != id {
+			return outcomeQuarantine, "", "conflict",
 				fmt.Sprintf("识别字段 %s 已映射到其他记录：%s", ont.Identity.By, existing), nil
 		}
-		g = newGolden(mdmID, fields, src, nowStr)
+		g = newGolden(id, fields, src, nowStr)
 		if err := p.putGolden(gkey, g); err != nil {
-			return "", "", "", err
+			return "", "", "", "", err
 		}
-		if err := p.setIndex(index, idVal, mdmID); err != nil {
-			return "", "", "", err
+		if err := p.setIndex(index, idVal, id); err != nil {
+			return "", "", "", "", err
 		}
-		if err := p.st.Delete(objKey); err != nil {
-			return "", "", "", fmt.Errorf("删除 inbox 对象 %s 失败：%w", objKey, err)
-		}
-		return outcomeCreated, "", "", nil
+		return outcomeCreated, id, "", "", nil
 	}
 
-	if mdmID, hit := index[idVal]; hit {
-		gkey := p.layout.goldenKey(mdmID)
+	if id, hit := index[idVal]; hit {
+		gkey := p.layout.GoldenKey(id)
 		g, gFound, err := p.getGolden(gkey)
 		if err != nil {
-			return "", "", "", err
+			return "", "", "", "", err
 		}
 		if !gFound {
-			return outcomeQuarantine, "conflict",
-				fmt.Sprintf("索引指向的黄金记录不存在：%s", mdmID), nil
+			return outcomeQuarantine, "", "conflict",
+				fmt.Sprintf("索引指向的黄金记录不存在：%s", id), nil
 		}
 		existing := g.Fields[ont.Identity.By]
 		if existing != idVal {
-			return outcomeQuarantine, "conflict",
+			return outcomeQuarantine, "", "conflict",
 				fmt.Sprintf("识别字段 %s 与索引指向的黄金记录不一致：已有=%q 新值=%q", ont.Identity.By, existing, idVal), nil
 		}
 		mergeGolden(g, fields, src, nowStr)
 		if err := p.putGolden(gkey, g); err != nil {
-			return "", "", "", err
+			return "", "", "", "", err
 		}
-		if err := p.setIndex(index, idVal, mdmID); err != nil {
-			return "", "", "", err
+		if err := p.setIndex(index, idVal, id); err != nil {
+			return "", "", "", "", err
 		}
-		if err := p.putMapping(mapKey, Mapping{MDMID: mdmID, SourceSys: rec.SourceSys, SourceID: rec.SourceID}); err != nil {
-			return "", "", "", err
+		if err := p.putMapping(mapKey, Mapping{MDMID: id, SourceSys: rec.SourceSys, SourceID: rec.SourceID}); err != nil {
+			return "", "", "", "", err
 		}
-		if err := p.st.Delete(objKey); err != nil {
-			return "", "", "", fmt.Errorf("删除 inbox 对象 %s 失败：%w", objKey, err)
-		}
-		return outcomeMerged, "", "", nil
+		return outcomeMerged, id, "", "", nil
 	}
 
-	// 未命中：新建写序 counter 取号 → mapping 占位 → 黄金记录 → index → 删 inbox。
-	mdmID, err := p.allocateMDMID()
+	// 未命中：新建写序 counter 取号 → mapping 占位 → 黄金记录 → index。
+	id, err := p.allocateMDMID()
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
-	if err := p.putMapping(mapKey, Mapping{MDMID: mdmID, SourceSys: rec.SourceSys, SourceID: rec.SourceID}); err != nil {
-		return "", "", "", err
+	if err := p.putMapping(mapKey, Mapping{MDMID: id, SourceSys: rec.SourceSys, SourceID: rec.SourceID}); err != nil {
+		return "", "", "", "", err
 	}
-	g := newGolden(mdmID, fields, src, nowStr)
-	gkey := p.layout.goldenKey(mdmID)
+	g := newGolden(id, fields, src, nowStr)
+	gkey := p.layout.GoldenKey(id)
 	if err := p.putGolden(gkey, g); err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
-	if err := p.setIndex(index, idVal, mdmID); err != nil {
-		return "", "", "", err
+	if err := p.setIndex(index, idVal, id); err != nil {
+		return "", "", "", "", err
 	}
-	if err := p.st.Delete(objKey); err != nil {
-		return "", "", "", fmt.Errorf("删除 inbox 对象 %s 失败：%w", objKey, err)
-	}
-	return outcomeCreated, "", "", nil
+	return outcomeCreated, id, "", "", nil
 }
 
 func (p *Processor) allocateMDMID() (string, error) {
@@ -335,25 +326,24 @@ func (p *Processor) setIndex(index map[string]string, idVal, mdmID string) error
 	if err != nil {
 		return fmt.Errorf("序列化索引失败：%w", err)
 	}
-	key := p.layout.indexKey()
+	key := p.layout.IndexKey()
 	if err := p.st.Put(key, raw); err != nil {
 		return fmt.Errorf("写索引 %s 失败：%w", key, err)
 	}
 	return nil
 }
 
-func (p *Processor) quarantine(objKey string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) error {
-	base := path.Base(objKey)
-	base = strings.TrimSuffix(base, ".json")
+// quarantineObject 写入隔离对象与 .error.json；base 是隔离对象名去掉时间戳与 .json 的前缀。
+func (p *Processor) quarantineObject(base, sourceObject string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) (string, error) {
 	ts := now.UTC().Format("20060102T150405Z")
 	qKey := p.layout.QuarantinePrefix + base + "_" + ts + ".json"
 	eKey := p.layout.QuarantinePrefix + base + "_" + ts + ".error.json"
 
 	if err := p.st.Put(qKey, raw); err != nil {
-		return fmt.Errorf("写隔离对象 %s 失败：%w", qKey, err)
+		return "", fmt.Errorf("写隔离对象 %s 失败：%w", qKey, err)
 	}
 	errRec := ErrorRecord{
-		SourceObject: objKey,
+		SourceObject: sourceObject,
 		FailedAt:     formatUTC(now),
 		SourceSys:    rec.SourceSys,
 		SourceID:     rec.SourceID,
@@ -362,10 +352,19 @@ func (p *Processor) quarantine(objKey string, raw []byte, rec InboxRecord, rule,
 	}
 	errRaw, err := json.MarshalIndent(errRec, "", "  ")
 	if err != nil {
-		return fmt.Errorf("序列化隔离错误失败：%w", err)
+		return "", fmt.Errorf("序列化隔离错误失败：%w", err)
 	}
 	if err := p.st.Put(eKey, errRaw); err != nil {
-		return fmt.Errorf("写隔离错误 %s 失败：%w", eKey, err)
+		return "", fmt.Errorf("写隔离错误 %s 失败：%w", eKey, err)
+	}
+	return qKey, nil
+}
+
+// quarantineInbox 把一条 inbox 对象移入隔离区并删除原对象。
+func (p *Processor) quarantineInbox(objKey string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) error {
+	base := strings.TrimSuffix(path.Base(objKey), ".json")
+	if _, err := p.quarantineObject(base, objKey, raw, rec, rule, reason, now); err != nil {
+		return err
 	}
 	if err := p.st.Delete(objKey); err != nil {
 		return fmt.Errorf("删除 inbox 对象 %s 失败：%w", objKey, err)
@@ -379,10 +378,10 @@ func parseInbox(raw []byte) (InboxRecord, *ontology.Violation) {
 	var rec InboxRecord
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
-		return rec, &ontology.Violation{Rule: "invalid_json", Reason: "inbox JSON 无效：" + err.Error()}
+		return rec, &ontology.Violation{Rule: "invalid_json", Reason: "数据对象 JSON 无效：" + err.Error()}
 	}
 	if top == nil {
-		return rec, &ontology.Violation{Rule: "invalid_json", Reason: "inbox JSON 无效：不是对象"}
+		return rec, &ontology.Violation{Rule: "invalid_json", Reason: "数据对象 JSON 无效：不是对象"}
 	}
 	readString := func(name string) (string, *ontology.Violation) {
 		rawVal, ok := top[name]
@@ -429,6 +428,9 @@ func parseInbox(raw []byte) (InboxRecord, *ontology.Violation) {
 	rec.Data = data
 	return rec, nil
 }
+
+// IsSafeID 报告标识是否只含 [A-Za-z0-9_-]（路径段与映射键的合法字符）。
+func IsSafeID(s string) bool { return isSafeID(s) }
 
 func isSafeID(s string) bool {
 	if s == "" {

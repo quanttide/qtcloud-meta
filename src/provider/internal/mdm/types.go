@@ -44,11 +44,14 @@ func normalizePrefix(s string) string {
 	return s
 }
 
-func (l Layout) indexKey() string { return l.GoldenPrefix + "index.json" }
+// IndexKey 是倒排索引对象键；Key 从前缀派生，统一走配置。
+func (l Layout) IndexKey() string { return l.GoldenPrefix + "index.json" }
 
-func (l Layout) goldenKey(mdmID string) string { return l.GoldenPrefix + mdmID + ".json" }
+// GoldenKey 是单条黄金记录的对象键。
+func (l Layout) GoldenKey(mdmID string) string { return l.GoldenPrefix + mdmID + ".json" }
 
-func (l Layout) mappingKey(sourceSys, sourceID string) string {
+// MappingKey 是源 ID 映射对象键。
+func (l Layout) MappingKey(sourceSys, sourceID string) string {
 	return l.MappingPrefix + sourceSys + "/" + sourceID + ".json"
 }
 

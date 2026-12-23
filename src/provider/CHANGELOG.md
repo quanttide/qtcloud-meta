@@ -10,6 +10,22 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-beta.4] - 2026-12-24
+
+### Added
+
+- REST 风格主数据读写口上线（资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`，数据面仍是桶里既有对象，REST 是它们之上的读写口）：
+  - 读面公开、免鉴权：`GET /ontology`（本体原文，`text/yaml`）、`GET /golden`（列举黄金记录，排除 `index.json`，可选 `?limit=` 正整数截断，返回 JSON 数组）、`GET /golden/{mdm_id}`（单条黄金记录，格式非法 400 `invalid_argument`，不存在 404 `not_found`）、`GET /golden/index`（倒排索引原文）、`GET /mapping/{source_sys}/{source_id}`（映射查询，路径段仅 `[A-Za-z0-9_-]+`）、`GET /quarantine`（隔离区列表，每行含对应 `.error.json` 的 `rule`/`reason`/`failed_at` 等）、`GET /quarantine/{name}`（单个隔离对象原文）。
+  - 写面 `POST /golden`：必须 `Authorization: Bearer`，先回查身份云 `/userinfo` 判人（失败一律 `identity.WriteHTTPError`：401 `authorization_required` / `token_revoked` / `token_expired`，上游故障 502 `auth_upstream_unavailable`）；请求体同规格第 5.1 节（`source_sys`/`source_id`/`synced_at`/`data`），先按外壳与本体校验，不过 400 `validation_failed`（`message` 写规则与原因、不落任何主数据对象）；通过后复用 `process` 同一份 `internal/mdm` 处理逻辑同步完成识别 → 新建或合并 → 写 mapping / 黄金记录 / index / counter，新建或合并回 201 `{"mdm_id":"...","action":"created|merged"}`；冲突等无法判定进隔离区并写 `.error.json`，回 422 `quarantined`。
+  - 错误码表补齐：400 `invalid_argument` / `validation_failed`、404 `not_found`、422 `quarantined`、500 `internal_error`、401/502 身份码；读失败一律报错不伪装空；对象键与前缀仍走 `internal/config`。
+- `internal/mdm`：抽出单条 `processRecord` 供 `process` 与写面共用，新增 `Processor.Submit` 同步提交（校验失败不写隔离、冲突写隔离且不删不存在的 inbox 对象）；导出 `Layout.IndexKey/GoldenKey/MappingKey` 与 `mdm.IsSafeID` 供 API 复用。
+- `internal/api/data.go`：新增 `DataHandler` 与七条读端点、`SubmitHandler`；`Router(auth, cats, data)` 挂载；`cmd/server` 主数据 store 与 `mdm.LayoutFromConfig` 装配（`file`/`oss` 同形）；CORS 放行 `POST`（`OPTIONS` 预检仍 204）。
+- 测试：新增 `internal/api/data_test.go`（httptest + 内存假 store + 假身份云，无真实网络）覆盖各读端点 200/404/参数 400、`GET /golden` 过滤 `index.json` 与 limit、`POST /golden` 新建 201（golden/mapping/index/counter 全落）、同识别码合并 201 不新增 mdm_id、同源同 ID 重投幂等、校验失败 400 且不落对象、映射冲突 422 进隔离并写 `.error.json`、无令牌/令牌撤销/过期/无效 401 与上游故障 502 且不写入、存储故障 500 不伪装空；既有测试全绿。
+
+### Changed
+
+- 文档与版本：`docs/api-references/provider.md` 重写为 REST 端点表（方法 + 路径 + 用途 + 成功码一张表）与逐资源请求响应示例、错误表、鉴权口径，明确「数据面仍是对象存储里的那些对象，REST 是它们之上的读写口」；`docs/dev-guide/provider.md` 第 8 节接口约定、第 9 节校验关系、第 11 节验收项同步；`src/provider/README.md` 路由表、CORS 与验证命令同步；`internal/version` = `0.1.0-beta.4`；ROADMAP 勾选。
+
 ## [provider/v0.1.0-beta.3] - 2026-12-24
 
 ### Removed

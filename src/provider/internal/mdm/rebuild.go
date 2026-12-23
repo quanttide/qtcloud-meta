@@ -53,7 +53,7 @@ func (p *Processor) RebuildIndex() (int, error) {
 	if err != nil {
 		return count, fmt.Errorf("序列化索引失败：%w", err)
 	}
-	key := p.layout.indexKey()
+	key := p.layout.IndexKey()
 	if err := p.st.Put(key, raw); err != nil {
 		return count, fmt.Errorf("写索引 %s 失败：%w", key, err)
 	}

@@ -1,11 +1,11 @@
 # qtcloud-meta-provider
 
-量潮元云的数据面服务端：Go 单二进制 + FC 3.0 容器部署。当前版本 `0.1.0-beta.3` 交付：
+量潮元云的数据面服务端：Go 单二进制 + FC 3.0 容器部署。当前版本 `0.1.0-beta.4` 交付：
 
 - HTTP 服务骨架与身份回查（`/healthz`、`/version`、`/me`）；
 - 标准范畴只读端点（`/categories`、`/categories/{name}`，数据来自桶内 `categories.json`）；
-- 主数据 + 配套本体 MVP：对象存储布局（`ontology/`、`golden/customer/`、`mapping/`、`counter/`、`inbox/`、`quarantine/`）、固定子集本体解析校验、inbox 串行消费与离线索引重建，经子命令 `process` / `rebuild-index` 触发；
-- 服务端不提供写入/查询 HTTP API：数据面是对象存储文件级接口，处理靠 `process` 子命令。
+- 主数据 + 配套本体 MVP 的对象存储布局（`ontology/`、`golden/customer/`、`mapping/`、`counter/`、`inbox/`、`quarantine/`）、固定子集本体解析校验、inbox 串行消费与离线索引重建，经子命令 `process` / `rebuild-index` 触发；
+- REST 风格主数据读写口：数据面仍是桶里那些对象，REST 是它们之上的读写口——读面公开（`GET /ontology`、`GET /golden`、`GET /golden/{mdm_id}`、`GET /golden/index`、`GET /mapping/{source_sys}/{source_id}`、`GET /quarantine`、`GET /quarantine/{name}`），写面 `POST /golden` 要 `Authorization: Bearer`（回查身份云判人），同步完成校验、识别、新建或合并与写序，冲突进隔离区回 422。
 
 Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta-provider`。规格与契约见 `docs/dev-guide/provider.md`、`docs/api-references/provider.md`；后续计划见 [ROADMAP.md](ROADMAP.md)。
 
@@ -21,17 +21,25 @@ Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta
 
 ## 资源与路由
 
-路径直挂根路径，不带 `/api/v1` 前缀。服务端只提供只读端点，不提供写入/查询/校验/触发/索引重建 HTTP API；数据面是对象存储文件级接口，处理靠 `process` 子命令。
+路径直挂根路径，不带 `/api/v1` 前缀。资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`；数据面仍是对象存储里的那些对象，REST 是它们之上的读写口：读面公开、免鉴权；写面只有 `POST /golden`，按身份云回查判人（`Authorization: Bearer`）。`process` / `rebuild-index` 子命令保留。
 
 | 方法 | 路径 | 用途 | 成功状态码 |
 |---|---|---|---|
 | GET | `/healthz` | 存活检查（公开、不校验身份），响应体 `ok\n` | 200 |
 | GET | `/version` | 版本号 `{"version":"..."}` | 200 |
-| GET | `/me` | 当前登录人账号信息（`Authorization: Bearer ***` 原样透传身份云 `/userinfo`） | 200 |
+| GET | `/me` | 当前登录人账号信息（`Authorization: Bearer *** 原样透传身份云 `/userinfo`） | 200 |
 | GET | `/categories` | 标准范畴全集（公开、不校验身份），响应体即 `categories.json` 对象内容原样；对象不存在回 404 `not_found` | 200 |
 | GET | `/categories/{name}` | 单条范畴（公开、不校验身份），`name` 大小写不敏感；格内返回 `name/label/grid/gridTitle/row/col`，不占格返回 `name/label/ungridded/role`；查不到回 404 `not_found` | 200 |
+| GET | `/ontology` | 本体文件原文（`text/yaml`，公开）；不存在 404 `not_found` | 200 |
+| GET | `/golden` | 列举黄金记录（排除 `index.json`），可选 `?limit=`（正整数）截断，返回 JSON 数组；无记录回 `[]` | 200 |
+| GET | `/golden/{mdm_id}` | 单条黄金记录原文（公开）；`mdm_id` 格式 `MDM-C-{6位序号}`，格式非法 400 `invalid_argument`，不存在 404 `not_found` | 200 |
+| GET | `/golden/index` | 倒排索引原文（公开）；不存在 404 `not_found` | 200 |
+| GET | `/mapping/{source_sys}/{source_id}` | 映射查询（公开，源 ID 反查 MDM_ID）；路径段仅 `[A-Za-z0-9_-]+`，不存在 404 `not_found` | 200 |
+| GET | `/quarantine` | 隔离区列表（公开），每行含 `name` 与对应 `.error.json` 的 `rule`/`reason` 等；无对象回 `[]` | 200 |
+| GET | `/quarantine/{name}` | 单个隔离对象原文（公开，数据对象或 `.error.json` 均可）；不存在 404 `not_found` | 200 |
+| POST | `/golden` | 同步写入一条待判数据（`Authorization: Bearer` 回查身份云判人）：外壳与本体校验不过 400 `validation_failed`（不落对象）；新建或合并 201 `{"mdm_id":"...","action":"created\|merged"}`；冲突进隔离 422 `quarantined` 并写 `.error.json` | 201 |
 
-错误统一形状：`{"error":{"code","message"}}`，401 带 `WWW-Authenticate` 挑战头；身份错误码按 `quanttide-auth-toolkit` 的 `identity` 码表（`authorization_required`、`token_revoked`、`token_expired`、`auth_upstream_unavailable`），不另造。范畴端点资源不存在用 `not_found`（404），存储读写失败用 `internal_error`（500）。CORS 中间件包住全部路由（任意来源跨域读，只放行 `GET`/`HEAD`/`OPTIONS`，`OPTIONS` 预检回 204）。
+错误统一形状：`{"error":{"code","message"}}`，401 带 `WWW-Authenticate` 挑战头；身份错误码按 `quanttide-auth-toolkit` 的 `identity` 码表（`authorization_required`、`token_revoked`、`token_expired`、`auth_upstream_unavailable`），不另造。资源不存在用 `not_found`（404），参数非法用 `invalid_argument`（400），写面校验不过用 `validation_failed`（400），冲突进隔离用 `quarantined`（422），存储读写失败用 `internal_error`（500）。读失败一律报错不伪装空。CORS 中间件包住全部路由（任意来源跨域读、写，放行 `GET`/`HEAD`/`POST`/`OPTIONS`，`OPTIONS` 预检回 204）。
 
 范畴对象在启动时 `Load` 一次并缓存，请求时不再回源对象存储：`Load` 报错（鉴权、网络、桶不存在、本地读失败）拒绝启动；对象尚未上传（`found=false`）允许启动，此时两个范畴端点回 404 `not_found`。
 
@@ -69,7 +77,7 @@ src/provider/
 ├── go.mod / go.sum
 ├── cmd/server/main.go            # 子命令分发（process / rebuild-index / HTTP 服务）与装配
 └── internal/
-    ├── api/                      # 路由（五条）、/me 身份转发、范畴只读端点、统一响应
+    ├── api/                      # 路由、/me 身份转发、范畴只读端点、主数据 REST 读写口、统一响应
     ├── config/                   # 三段式配置与校验、AuthBase 派生、主数据对象键与前缀
     ├── store/                    # 持久化：file / oss 两驱动（Load/Save + Get/Put/Delete/List）
     ├── ontology/                 # 本体固定子集解析、校验与数据校验
@@ -170,6 +178,12 @@ curl -s localhost:8099/categories
 curl -s localhost:8099/categories/Journal
 curl -s -i localhost:8099/me                                    # 401 authorization_required + WWW-Authenticate
 curl -s -H 'Authorization: Bearer ***' localhost:8099/me   # 200 账号信息
+curl -s localhost:8099/ontology
+curl -s localhost:8099/golden
+curl -s localhost:8099/golden/index
+curl -s localhost:8099/quarantine
+curl -s -i localhost:8099/mapping/crm/C100
+curl -s -i -X POST localhost:8099/golden -d '{}'           # 401 authorization_required + WWW-Authenticate
 ```
 
 容器体检：

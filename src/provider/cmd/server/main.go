@@ -141,9 +141,16 @@ func runServer() {
 		slog.Info("范畴数据已加载", "key", cfg.CategoriesKey)
 	}
 
+	dataStore, err := newMainStore(cfg)
+	if err != nil {
+		slog.Error("初始化主数据存储失败，拒绝启动", "err", err)
+		os.Exit(1)
+	}
+	dataHandler := api.NewDataHandler(dataStore, mdm.LayoutFromConfig(cfg))
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.WithCORS(api.Router(newIdentityClient(cfg), cats)),
+		Handler:           api.WithCORS(api.Router(newIdentityClient(cfg), cats, dataHandler)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
