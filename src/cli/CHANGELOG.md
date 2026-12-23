@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.0-beta.5] - 2026-12-24
+
+### 新增
+
+- `ontology update <本体.yaml>`：本体写入子命令，读本地文件原文（不解析、不做本体校验），整份 `PUT <基址>/ontology` 带 `Authorization: Bearer` 身份云令牌；合规 200 回 `{"object":"ontology/customer.yaml"}` 并打印 `已更新：{object}`（整份替换服务端本体），不合规 400 `validation_failed` 不覆盖原文件，401/502 照身份云码表；客户端只检本地文件可读、非空，不合格在本地报错且不发请求；失败按错误体打 `code`/`message` 退出码 1
+- 认证与基址与 `whoami`、`golden create` 共用：基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`），令牌取共享凭据文件里键为 `<网关基址>/qtcloud-auth` 的那一节（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`）；无令牌直接报错并指去 `qtcloud-auth login`，不发请求、不自动登录
+- 测试：本体写入单元 2 条（空/缺失文件本地报错、200 响应 `object` 解析）与进程级 7 条（本机 `TcpListener` 假网关：带 Bearer `PUT /ontology` 且请求体为文件原文与 200 输出、400 错误体、401 错误体、无令牌不发请求、空文件不发请求、缺失文件、基址环境变量拼路径）
+- 文档写明整份替换影响：服务端每次处理重读本体，后续属性校验（`POST /golden` 与 `process` 消费 inbox）、识别字段判同合并、`mapping` 与倒排索引都跟着变，旧黄金记录不自动重算，无版本历史、回滚或审批流
+
+### 变更
+
+- 文档同步：`docs/api-references/cli.md` 在 `ontology validate` 之后新增 `ontology update` 节（参数、请求形态、写入影响、认证、退出码、示例与错误表，后续节顺延）；`docs/dev-guide/cli.md` 同步模块、调用链、测试数与边界；`src/cli/README.md` 同步用法；`ROADMAP.md` 同步本版
+- 版本升 `0.1.0-beta.5`
+
 ## [0.1.0-beta.4] - 2026-12-24
 
 ### 新增

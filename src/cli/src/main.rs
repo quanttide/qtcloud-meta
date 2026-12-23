@@ -2,7 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
-use qtcloud_meta_cli::{golden, golden_create, whoami};
+use qtcloud_meta_cli::{golden, golden_create, ontology_update, whoami};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -24,7 +24,7 @@ enum Commands {
         #[command(subcommand)]
         sub: PropertyCommands,
     },
-    /// 本体校验
+    /// 本体：校验本地本体或整份写入 provider
     Ontology {
         #[command(subcommand)]
         sub: OntologyCommands,
@@ -104,6 +104,12 @@ enum OntologyCommands {
         /// 严格模式：任一本体不合规即非零退出
         #[arg(long)]
         strict: bool,
+    },
+    /// 本体写入：把本地本体 YAML 原文整份 PUT 到 provider /ontology（带身份云令牌）
+    Update {
+        /// 要写入的本体 YAML 文件原文
+        #[arg(value_name = "FILE", required = true)]
+        file: PathBuf,
     },
 }
 
@@ -191,6 +197,7 @@ fn main() -> std::process::ExitCode {
                 };
                 finish(ontology::run(&files, &options))
             }
+            OntologyCommands::Update { file } => finish(ontology_update::run(&file)),
         },
         Commands::Golden { sub } => match sub {
             GoldenCommands::Create { files } => finish(golden_create::run(&files)),

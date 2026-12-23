@@ -6,7 +6,7 @@
 //!
 //! 认证与 `whoami` 共用：网关基址取 `QTCLOUD_META_API_BASE_URL`（默认
 //! `https://api.quanttide.com/qtcloud-meta`），令牌从共享凭据文件里键为
-//! `<网关基址>/qtcloud-auth` 的那一节取；没有令牌直接报错并指去 `qtcloud-auth login`，
+//! `<网关基址的 origin>/qtcloud-auth`（默认 `https://api.quanttide.com/qtcloud-auth`）的那一节取；没有令牌直接报错并指去 `qtcloud-auth login`，
 //! 不发请求、不自动登录。
 //!
 //! 逐条打印服务端结果：成功打印 `mdm_id` 与 `created` / `merged`；失败打印 HTTP

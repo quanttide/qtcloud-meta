@@ -1,10 +1,17 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.0-beta.4`：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，校验、合并、进隔离与索引由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.0-beta.5`：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.0-beta.4`（已完成，补黄金记录提交 `golden create`）
+## 本版：`cli/v0.1.0-beta.5`（已完成，补本体写入 `ontology update`）
+
+- [x] 新增 `ontology update <本体.yaml>`：读本地本体 YAML 原文（不做解析与本地校验，只检文件可读、非空），整份 `PUT <基址>/ontology` 带 `Authorization: Bearer` 身份云令牌；合规 200 打印 `已更新：{object}` 并整份替换服务端本体，不合规 400 `validation_failed` 不覆盖并退出 1，401/502 照身份云码表；无令牌不发请求、直接报错。
+- [x] 前提与边界：客户端不做本体校验（服务端按第 4 节子集判）；写入是整份替换，服务端每次处理重读本体，属性校验、识别字段判同/合并、映射与索引跟着变，旧黄金记录不自动重算，无版本历史、回滚或审批流；提交命令与身份认证复用 `whoami` 的凭据读取、错误体解析与 HTTP 客户端。
+- [x] 测试：单元 2 条（空/缺失文件本地报错、200 `{object}` 解析）＋进程级 7 条（本机假网关，禁真实网络：带 Bearer 的 `PUT /ontology` 与请求体为文件原文、200 输出 `object`、400 与 401 错误体与退出码 1、无令牌不发请求、空文件不发请求、缺失文件报错、基址环境变量生效）。
+- [x] 文档与版本：`docs/api-references/cli.md` 新增 `ontology update` 节（参数、请求形态、整份替换影响、认证、退出码、示例与错误表）；`docs/dev-guide/cli.md`、`src/cli/README.md` 同步；`Cargo.toml` / `Cargo.lock` → `0.1.0-beta.5`，CHANGELOG 补 `## [0.1.0-beta.5] - 2026-12-24`。
+
+## 上版：`cli/v0.1.0-beta.4`（已完成，补黄金记录提交 `golden create`）
 
 - [x] 新增 `golden create <待判数据.json...>`：读本地 JSON（一条对象、数组或目录内 `.json`），逐条 `POST <基址>/golden` 带 `Authorization: Bearer <token>`（令牌取法与 `whoami` 一致：共享凭据文件里键为 `<网关基址>/qtcloud-auth` 的那节；无令牌直接报错并指路，不自动登录）；逐条打印服务端结果（`mdm_id` + `created` / `merged`，或错误 `code` / `message`）并汇总，任何一条失败非零退出。提交后校验、合并、进隔离与索引在服务端完成。
 - [x] 共用层：`whoami.rs` 抽出 `http_client()`，`whoami` 与 `golden create` 共用凭据读取、错误体解析与 HTTP 客户端。
@@ -28,9 +35,10 @@
 
 - [x] 本体校验命令：`ontology validate <本体文件...>`，按 `docs/dev-guide/provider.md` 第 4 节的本体子集规则出报告；`relations` 保留但不解析；`results.validated` 维；样例 `examples/ontology/customer.yaml`。
 
-## 之后：`cli/v0.1.0-beta.5`
+## 之后：`cli/v0.1.0-beta.6`
 
 - `golden list` / `golden get` / `mapping get` / `ontology get` / `quarantine list` 等读命令对齐 provider REST 只读端点（待服务端端点与契约定稿再动）。
+- 本体写入目前只有整份替换；逐条录入、差分更新与审批流不在本版（写入会整份覆盖服务端本体，无版本历史/回滚）。
 - `paradigm between` 拆成 `unify` 与 `interface` 两个子命令（现行设计已定、未实现），旧子命令在本版仍可用。
 - 对接型（函子校验）与 `between` 的结构校验：等字段口径定稿后再动。
 - 公理校验扩到 `cardinality min: N` 之外、值校验扩到 `type: string` 之外：逐条按判据增补，不一次铺开。
@@ -39,6 +47,7 @@
 
 - 分析与校验纯本地只读计算、不请求 provider、不联网、不调 LLM、不写任何表。
 - `golden create` 只提交待判数据到 provider `/golden`，不做本地本体校验、不做合并判断、不直写对象存储；提交后的校验、合并、进隔离与索引在服务端完成。
+- `ontology update` 只把本地本体原文整份 `PUT` 到 provider `/ontology`，不做本地本体校验、不做字段级合并或审批流；服务端校验合规才覆盖（不合规 400 不覆盖），生效后的属性校验、识别字段与索引由服务端按新本体重读。
 - `whoami` 只做账号查询（读共享凭据、GET `/me`），不自建登录、不自动签发令牌。
 - 不做裁决：判什么算对写在报告里，判断留给人。
 - 不预埋未实现的子命令或空参数。

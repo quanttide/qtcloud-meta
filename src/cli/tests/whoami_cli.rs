@@ -83,7 +83,7 @@ fn 带令牌请求me并打印账号json() {
     let (base, server) = spawn_server(1, 200, body);
 
     let creds_path = temp_path("ok.json");
-    let key = format!("{}/qtcloud-auth", base.trim_end_matches('/'));
+    let key = qtcloud_meta_cli::whoami::auth_issuer(&base);
     let creds = serde_json::json!({
         key: {"token": "qtpat_test_123", "name": "cli", "created_at": "2026-12-24T00:00:00Z"}
     });
@@ -140,7 +140,7 @@ fn 服务端四百零一按错误体打印并退出非零() {
         r#"{"error":{"code":"UNAUTHENTICATED","message":"令牌无效"}}"#,
     );
     let creds_path = temp_path("unauth.json");
-    let key = format!("{base}/qtcloud-auth");
+    let key = qtcloud_meta_cli::whoami::auth_issuer(&base);
     std::fs::write(
         &creds_path,
         serde_json::json!({ key: {"token": "qtpat_bad", "name": "cli", "created_at": "2026-12-24T00:00:00Z"} })

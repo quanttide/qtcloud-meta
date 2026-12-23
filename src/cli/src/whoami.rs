@@ -1,8 +1,9 @@
 //! 账号查询：按量潮惯例从共享凭据文件取令牌，只读查 `GET <基址>/me`。
 //!
 //! 凭据文件与身份云命令行共用：`QTCLOUD_CREDENTIALS` 优先，默认
-//! `~/.config/quanttide/credentials.json`；按身份云地址分节，键是网关基址去尾斜杠
-//! 拼 `/qtcloud-auth`，值里 `token` 形如 `qtpat_…`。本命令只读账号信息，不做登录、
+//! `~/.config/quanttide/credentials.json`；按身份云地址分节，键是网关基址的 origin
+//! 拼 `/qtcloud-auth`（照默认基址就是 `https://api.quanttide.com/qtcloud-auth`，
+//! `QTCLOUD_AUTH_URL` 可覆盖），值里 `token` 形如 `qtpat_…`。本命令只读账号信息，不做登录、
 //! 不自动签发令牌；没有令牌时直接报错并说明去哪里签。
 
 use std::collections::BTreeMap;
@@ -21,6 +22,9 @@ pub const DEFAULT_BASE_URL: &str = "https://api.quanttide.com/qtcloud-meta";
 /// 凭据文件环境变量。
 pub const CREDENTIALS_ENV: &str = "QTCLOUD_CREDENTIALS";
 
+/// 身份云地址环境变量（不给就按网关基址的 origin 推）。
+pub const AUTH_URL_ENV: &str = "QTCLOUD_AUTH_URL";
+
 /// 凭据文件里的一条记录（只取令牌，别的字段这里用不上）。
 #[derive(Debug, Deserialize)]
 struct Entry {
@@ -36,9 +40,30 @@ pub fn base_url() -> String {
         .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
 }
 
-/// 身份云地址键：网关基址去尾斜杠 + `/qtcloud-auth`。
+/// 身份云地址键：取网关基址的 origin（scheme://host[:port]）拼 `/qtcloud-auth`
+/// —— 凭据文件按身份云地址分节，身份云不在网关子路径下，默认基址对应的键是
+/// `https://api.quanttide.com/qtcloud-auth`。`QTCLOUD_AUTH_URL` 非空时直接取它。
 pub fn auth_issuer(base: &str) -> String {
-    format!("{}/qtcloud-auth", base.trim_end_matches('/'))
+    if let Some(custom) = std::env::var(AUTH_URL_ENV)
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| !value.is_empty())
+    {
+        return custom;
+    }
+    format!("{}/qtcloud-auth", origin_of(base))
+}
+
+/// 基址的 origin：去掉路径与尾斜杠，留 scheme://host[:port]。
+fn origin_of(base: &str) -> String {
+    let trimmed = base.trim().trim_end_matches('/');
+    match trimmed.split_once("://") {
+        Some((scheme, rest)) => {
+            let host = rest.split('/').next().unwrap_or(rest);
+            format!("{scheme}://{host}")
+        }
+        None => trimmed.to_string(),
+    }
 }
 
 /// 凭据文件路径：`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`。
@@ -171,7 +196,7 @@ mod tests {
         );
         assert_eq!(
             auth_issuer("https://api.quanttide.com/qtcloud-meta"),
-            "https://api.quanttide.com/qtcloud-meta/qtcloud-auth"
+            "https://api.quanttide.com/qtcloud-auth"
         );
     }
 

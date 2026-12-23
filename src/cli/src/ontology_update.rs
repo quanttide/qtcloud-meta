@@ -1,0 +1,109 @@
+//! 本体写入：读本地本体 YAML 原文，`PUT <基址>/ontology`。
+//!
+//! 请求体就是文件原文，不做解析、不做本地本体校验——合不合规由服务端按
+//! `docs/dev-guide/provider.md` 第 4 节的本体子集判：合规 200 且整份替换服务端本体，
+//! 不合规 400 `validation_failed` 且不覆盖原本体。客户端只负责本地文件可读、非空，
+//! 以及带 Bearer 令牌发请求并转报结果。
+//!
+//! 认证与 `whoami` 共用：网关基址取 `QTCLOUD_META_API_BASE_URL`（默认
+//! `https://api.quanttide.com/qtcloud-meta`），令牌从共享凭据文件里键为
+//! `<网关基址的 origin>/qtcloud-auth`（默认 `https://api.quanttide.com/qtcloud-auth`）的那一节取；没有令牌直接报错并指去 `qtcloud-auth login`，
+//! 不发请求、不自动登录。
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::whoami;
+
+/// 服务端 200 响应体。
+#[derive(Debug, Deserialize)]
+struct Updated {
+    object: String,
+}
+
+/// 读本地本体文件：读不到或为空都在本地报错，不发请求。
+fn read_ontology(path: &Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("读取 {} 失败：{error}", path.display()))?;
+    if text.trim().is_empty() {
+        return Err(format!("本体文件 {} 为空", path.display()));
+    }
+    Ok(text)
+}
+
+/// 解析 200 响应体：取 `object`；缺字段算失败。
+fn parse_updated(body: &str) -> Result<Updated, String> {
+    serde_json::from_str::<Updated>(body).map_err(|error| {
+        let trimmed = body.trim();
+        if trimmed.is_empty() {
+            format!("服务端返回空响应体：{error}")
+        } else {
+            format!("响应体不是有效的写入结果（需要 object）：{error}：{trimmed}")
+        }
+    })
+}
+
+/// 执行 `ontology update`：先取令牌与读文件（任一不过都不发请求），再 PUT 原文。
+pub fn run(file: &Path) -> Result<(), String> {
+    let base = whoami::base_url();
+    let issuer = whoami::auth_issuer(&base);
+    let token = whoami::token(&issuer)?;
+    let text = read_ontology(file)?;
+    let client = whoami::http_client()?;
+    let endpoint = format!("{}/ontology", base.trim_end_matches('/'));
+
+    let response = client
+        .put(&endpoint)
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/yaml")
+        .body(text)
+        .send()
+        .map_err(|error| format!("请求失败：{error}"))?;
+
+    let status = response.status();
+    let body = response.text().unwrap_or_default();
+    if status.is_success() {
+        let updated = parse_updated(&body)?;
+        println!("已更新：{}", updated.object);
+        return Ok(());
+    }
+
+    Err(format!(
+        "HTTP {}：{}",
+        status.as_u16(),
+        whoami::describe_error(&body)
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 空文件与缺失文件本地报错() {
+        let dir = std::env::temp_dir().join(format!(
+            "qtcloud-meta-ontology-update-unit-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("应能建临时目录");
+        let empty = dir.join("empty.yaml");
+        std::fs::write(&empty, "  \n\t\n").expect("应能写空文件");
+        assert!(read_ontology(&empty).unwrap_err().contains("为空"));
+        assert!(read_ontology(&dir.join("missing.yaml")).is_err());
+        let one = dir.join("one.yaml");
+        std::fs::write(&one, "entity: 客户\n").expect("应能写本体");
+        assert_eq!(read_ontology(&one).expect("应能读到原文"), "entity: 客户\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn 解析200响应体取object() {
+        let updated =
+            parse_updated(r#"{"object":"ontology/customer.yaml"}"#).expect("应能解析 200 响应");
+        assert_eq!(updated.object, "ontology/customer.yaml");
+        assert!(parse_updated("").is_err());
+        assert!(parse_updated(r#"{"ok":true}"#).is_err());
+    }
+}

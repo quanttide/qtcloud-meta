@@ -99,7 +99,7 @@ fn write_creds(base: &str, token: &str) -> PathBuf {
         "qtcloud-meta-golden-creds-{}-{seq}.json",
         std::process::id()
     ));
-    let key = format!("{}/qtcloud-auth", base.trim_end_matches('/'));
+    let key = qtcloud_meta_cli::whoami::auth_issuer(base);
     let creds = serde_json::json!({
         key: {"token": token, "name": "cli", "created_at": "2026-12-24T00:00:00Z"}
     });
