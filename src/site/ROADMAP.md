@@ -1,0 +1,31 @@
+# ROADMAP — qtcloud-meta site
+
+当前版本 `site/v0.1.0-alpha.1`（已上线 `https://meta.cloud.quanttide.com`）：介绍页骨架、首屏、痛点、能力卡、三层结构、现状与安装用法块。
+
+版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是 `alpha.N` 递增，不跳 minor、不为了「有新功能」升版；只有站点语义与既有 URL/结构不兼容时才升 minor。
+
+## 下一版：`site/v0.1.0-alpha.2`（对齐现行口径）
+
+叙述中心还停在「系统的元认知工具 · 概念体系」，与现行「主数据 + 配套本体」不一致，本版只换叙述、不动站点结构与域名。
+
+- 首屏与痛点改写为以主数据与配套本体为中心（事实与语义两件事分开说），能力卡与三层结构照 `docs/index.md` 现行口径重列。
+- 现状块重排：已上线（cli 三条命令、provider 骨架与范畴读面、站点）与草案未实现（主数据 MVP）分开标。
+- 页脚与 README、CHANGELOG 同步；发版前 `npm run build && npm run lint && npm test` 三绿。
+
+## 之后：`site/v0.1.0-alpha.3`
+
+- 接入 provider 的真实读面（若届时 `/categories` 或主数据读面需要展示）：仍只做静态构建期注入，不在页面运行时请求接口。
+- 未定：是否加文档入口页，等文档站（docs）上线后定。
+
+## 不做的事
+
+- 不把具体方案与规格搬进介绍页（留在仓库文档里）。
+- 不在站点里放登录、表单或任何写入口。
+- 不改域名、不加二级域名（主站裸域 `meta.cloud.quanttide.com` 就是唯一出口）。
+- 不新增 CSS 框架与跟踪脚本。
+
+## 验收判据
+
+- `npm run build`、`npm run lint`、`npm test` 三绿；`dist` 产物与线上文件名一致。
+- 线上 `https://meta.cloud.quanttide.com/` 200、`<title>` 是现行定位、HTTP 301 到 HTTPS、未知路径回首页。
+- CHANGELOG 新增 `## [<版本>]` 小节，`package.json` 版本与之同号，tag 打在发版提交上（`site/v*`）。
