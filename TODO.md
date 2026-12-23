@@ -6,10 +6,10 @@
 
 主线以主数据加配套本体为中心，各端位把 alpha 收齐：
 
-- [x] provider：`0.1.0-alpha.2` —— 骨架、身份回查、标准范畴读面（`/categories`、`/categories/{name}`）
+- [x] provider：`0.1.0-alpha.2` —— 骨架、身份回查、标准范畴读面（`/categories`、`/categories/{name}`）；`alpha.3` 补 CORS 跨域读
 - [ ] provider：主数据 + 配套本体 MVP 读面（对象布局、本体文件解析与校验、黄金记录 / 映射 / 索引的读口），按 `docs/dev-guide/provider.md` 草案
-- [ ] lite：切到网关接口，删或降内置数据为离线占位（前置：微信 request 合法域名、真实 AppID）
-- [ ] site：文案对齐「主数据 + 配套本体」现行口径后重发
+- [x] lite：重建为网页版只读站并接网关接口（`lite/v0.1.0-alpha.2`，已上线 `lite.meta.cloud.quanttide.com`，内置数据已删）
+- [x] site：主题改为形式化智能并重发（`site/v0.1.0-alpha.3`）
 - [ ] cli：本体校验命令 + 标准表随本体口径同步
 - [ ] studio：只读工作台开工（概览 / 实例 / 本体三页）
 
@@ -18,9 +18,9 @@
 ## beta 段
 
 - [ ] 端到端链跑通：上游投递 → 处理函数 → 黄金记录/映射/索引 → 只读工作台或清单读回（草案流程真跑一次，不只单元测试）
-- [ ] lite 体验版真机走通接口（断网时错误态或离线数据明示）
+- [x] lite 线上真浏览器验过：范畴来自接口，加载/错误/重试三态齐
 - [ ] studio 构建产物上线，三页只读、零写操作
-- [ ] 网关、证书、CI 各前置写进文档（不再只活在某个人脑子里）
+- [x] 网关登记、证书与续期重绑、CI 前置写进 `manifests/terraform/README.md` 与各端位 README
 
 **升 rc 的判据**：beta 段四项完成；接口形状冻结（此后只允许缺陷修复与文档改动）。
 
