@@ -1,27 +1,53 @@
-# lite
+# qtcloud-meta-lite
 
-量潮元云的微信小程序，基于 Taro 4、React 与 TypeScript，构建产物输出到 `dist/`，由微信开发者工具导入运行。定位是**只读展示**——范畴的维护在 studio（见 [`docs/dev-guide/studio.md`](../../docs/dev-guide/studio.md)），小程序不写任何东西。
+量潮元云的网页版只读展示站（Vite + React + TypeScript）。定位是**只读展示**——范畴的维护在 studio（见 [`docs/dev-guide/studio.md`](../../docs/dev-guide/studio.md)），这里不写任何东西。不做微信小程序：lite 只以网页站形态发布，数据从标准 API 网关读取。
 
-## 页面
+域名：`https://lite.meta.cloud.quanttide.com`
 
-- 首页：入口清单；
-- 标准范畴：两个九宫格 18 格 + Context、Archive 的只读展示。数据摘录自正本《量潮标准范畴》（元工程案例集 `docs/gallery/metaphysics/category/index.md`），正本改了随改。
+## 页面与路由
 
-## 命令
+单页应用，用 hash 路由（静态托管无需服务端回退）：
+
+- `/`（首页）：标题「量潮元云」、一句定位、入口到标准范畴；
+- `/category`（`/#/category`）：标准范畴页——两个九宫格 18 格 + Context、Archive 两种不占格资产，数据全部来自接口。
+
+## 开发
 
 ```bash
-npm run dev:weapp    # 监听构建
-npm run build:weapp  # 构建产物到 dist/
+npm install
+npm run dev      # vite --host 0.0.0.0
+npm run build    # tsc -b && vite build，产物进 dist/
+npm run lint     # eslint
+npm test         # vitest run（jsdom + RTL，mock fetch，不连真实网络）
+npm run preview  # vite preview --host 0.0.0.0
 ```
 
-## 上架准备
+## 接口与构建期变量
 
-1. 在微信公众平台注册小程序并取得 AppID，替换 `project.config.json` 中的 `appid`，当前占位值为 `touristappid`，替换后需重新执行构建。
-2. 用微信开发者工具导入本目录，工具按 `project.config.json` 的 `miniprogramRoot` 指向 `dist/` 预览与调试。
-3. 在小程序后台配置服务器域名；当前页面纯本地数据，无请求，真机不需合法域名。
-4. 选定服务类目并填写《用户隐私保护指引》。
-5. 上传体验版供内部验收，再提交审核；审核通过后发布，后续版本沿用同一 AppID 迭代。
+- 数据面：`GET https://api.quanttide.com/qtcloud-meta/categories`（整份标准范畴），公开只读、免鉴权；契约见 [`docs/api-references/lite.md`](../../docs/api-references/lite.md)，字段以 `src/provider/testdata/categories.json` 为准。
+- 基址不在页面里硬编码：构建期变量 `QTCLOUD_META_PROVIDER_URL`（不带 `VITE_` 前缀，仓库约定）由 workflow 注入，`vite.config.ts` 的 `injectEnv` 经 `define` 映射进 `import.meta.env`；本地未设时默认指向 `https://api.quanttide.com/qtcloud-meta`。
+- 页面按接口给的数据渲染，不硬编码 18 格的名称与中文名；加载中、错误（含 404/500）、空数据三态分开呈现，错误态可点「重试」重取。
 
-## 发布（惯例，CI 待配）
+## 结构
 
-按子包惯例打 tag：`lite/vX.Y.Z`；子包版本见本目录 [`CHANGELOG.md`](CHANGELOG.md)，仓库级变更才进根 CHANGELOG。CI（`npm ci` → `npm run build:weapp` → miniprogram-ci 上传体验版）随首次发版配置，密钥三项：`MINIPROGRAM_PRIVATE_KEY` / `MINIPROGRAM_APPID` / `MINIPROGRAM_ROBOT`。
+```
+src/
+├── main.tsx                 # 入口文件
+├── App.tsx                  # HashRouter 与路由装配（AppRoutes 供测试）
+├── routes.ts                # 站内路由路径
+├── models.ts                # 接口响应类型（字段名与接口同形）
+├── categories.ts            # 取数入口、校验与错误分类、构建期基址
+├── components/GridTable.tsx # 九宫格渲染（按 rows / cols 长度渲染，不写死 3×3）
+├── pages/Home.tsx           # 首屏
+├── pages/Category.tsx       # 标准范畴页：三态与两格 + 不占格
+├── App.css / index.css      # 样式
+└── App.test.tsx             # 加载 / 200 / 失败重试 / 空数据断言
+```
+
+## 发布
+
+推送 `lite/*` tag 触发 `.github/workflows/deploy-lite.yml`：`npm ci` → `npm run build` → 上传静态产物到 OSS 桶并刷新 CDN。`package.json` 版本与 [`CHANGELOG.md`](CHANGELOG.md) 小节同号，tag 形如 `lite/v0.1.0-alpha.2`。
+
+## 许可
+
+随仓库 CC BY 4.0，见 [LICENSE](../../../../LICENSE)。

@@ -28,6 +28,21 @@ output "site_cdn_cname" {
   value       = module.site.cdn_cname
 }
 
+output "lite_bucket" {
+  description = "只读展示站 lite 站点桶（static-site 模块建）"
+  value       = module.lite.bucket
+}
+
+output "lite_cdn_domain" {
+  description = "只读展示站 lite 的 CDN 加速域名"
+  value       = module.lite.domain
+}
+
+output "lite_cdn_cname" {
+  description = "只读展示站 lite 的 CDN CNAME"
+  value       = module.lite.cdn_cname
+}
+
 # API 网关（传统网关组 qtcloud，路由手动配置；此处仅留审计记录）
 #
 # 网关只认已声明的「方法 + 路径」，路由不在 terraform state 里——改路由走

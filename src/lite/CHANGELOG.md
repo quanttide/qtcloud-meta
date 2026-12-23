@@ -2,6 +2,19 @@
 
 本子包（`src/lite`）的版本变更；仓库级大变更才进根 CHANGELOG。发布打 tag `lite/vX.Y.Z`。
 
+## [Unreleased]
+
+## [0.1.0-alpha.2] - 2026-12-24
+
+### Changed
+
+- lite 从 Taro 微信小程序重建为 Vite + React + TypeScript 网页版只读展示站（`qtcloud-meta-lite`）：不再做微信小程序
+- 数据改为请求标准 API 网关 `GET /qtcloud-meta/categories`；页面按接口响应渲染，不再硬编码 18 格名称与中文名
+- 新增加载态、错误态（含 404/500，可重试）与空数据态，三态分开呈现
+- 接口基址走构建期注入 `QTCLOUD_META_PROVIDER_URL`（不带 `VITE_` 前缀），本地缺省回落到 `https://api.quanttide.com/qtcloud-meta`
+- 删除 Taro 工程痕迹：`project.config.json`、`babel.config.js`、`config/`、`types/`、`src/pages/**`、`src/data/category.ts` 及 `@tarojs/*` 依赖
+- 补齐工具链与测试：vitest + RTL（mock fetch 三态）、eslint
+
 ## [0.1.0-alpha.1] - 2026-11-02
 
 ### 新增

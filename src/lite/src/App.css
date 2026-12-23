@@ -1,0 +1,280 @@
+.liteApp {
+  max-width: 760px;
+  min-height: 100vh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px;
+}
+
+.liteHeader {
+  padding: 20px 0;
+  border-bottom: 1px solid #e8ebf0;
+}
+
+.liteHeader__title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.liteMain {
+  flex: 1;
+  padding: 16px 0 32px;
+}
+
+.liteFooter {
+  padding: 16px 0 24px;
+  font-size: 12px;
+  color: #b0b0b0;
+  text-align: center;
+  border-top: 1px solid #e8ebf0;
+}
+
+/* ---------- 首页 ---------- */
+
+.index {
+  padding: 8px 0;
+}
+
+.index__head {
+  padding: 24px 4px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.index__title {
+  font-size: 28px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.index__sub {
+  font-size: 14px;
+  color: #8c8c8c;
+}
+
+.index__card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid #eef0f4;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.index__card:hover {
+  border-color: #c9d2e3;
+  box-shadow: 0 2px 10px rgba(20, 40, 80, 0.06);
+}
+
+.index__card-title {
+  font-size: 17px;
+  font-weight: 500;
+  color: #1a1a1a;
+}
+
+.index__card-desc {
+  font-size: 13px;
+  color: #8c8c8c;
+}
+
+/* ---------- 标准范畴 ---------- */
+
+.cat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cat__intro {
+  font-size: 13px;
+  color: #8c8c8c;
+  line-height: 1.6;
+}
+
+.cat__loading,
+.cat__empty {
+  font-size: 14px;
+  color: #8c8c8c;
+}
+
+.cat__error {
+  background: #fff5f5;
+  border: 1px solid #ffd6d6;
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: #a8071a;
+}
+
+.cat__retry {
+  border: 1px solid #a8071a;
+  background: #ffffff;
+  color: #a8071a;
+  border-radius: 6px;
+  padding: 5px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cat__retry:hover {
+  background: #a8071a;
+  color: #ffffff;
+}
+
+.cat__grid {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid #eef0f4;
+}
+
+.cat__grid-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 4px 12px;
+}
+
+.cat__grid-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.cat__grid-dims {
+  font-size: 13px;
+  color: #b0b0b0;
+}
+
+.cat__row {
+  display: flex;
+  align-items: stretch;
+}
+
+.cat__row--header .cat__cell {
+  background: #f2f4f7;
+  border-radius: 6px;
+}
+
+.cat__corner {
+  width: 64px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.cat__row-label {
+  font-size: 13px;
+  color: #595959;
+  font-weight: 500;
+  text-align: center;
+}
+
+.cat__cell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 4px;
+  margin: 3px;
+  background: #fafbfc;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.cat__col-label {
+  font-size: 13px;
+  color: #404040;
+  font-weight: 500;
+}
+
+.cat__cell-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a1a1a;
+  word-break: break-word;
+}
+
+.cat__cell-label {
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.cat__ungridded {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid #eef0f4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cat__ungridded .cat__grid-title {
+  padding: 4px 4px 2px;
+}
+
+.cat__ungridded-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  background: #fafbfc;
+  border-radius: 6px;
+}
+
+.cat__ungridded-name {
+  width: 112px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.cat__ungridded-role {
+  flex: 1;
+  font-size: 12px;
+  color: #8c8c8c;
+  line-height: 1.6;
+}
+
+.cat__source {
+  font-size: 12px;
+  color: #b0b0b0;
+  line-height: 1.6;
+}
+
+@media (max-width: 520px) {
+  .cat__corner {
+    width: 44px;
+  }
+
+  .cat__cell {
+    padding: 10px 2px;
+  }
+
+  .cat__ungridded-card {
+    align-items: flex-start;
+  }
+
+  .cat__ungridded-name {
+    width: 84px;
+  }
+}
