@@ -411,6 +411,7 @@ pub fn build_report(standard: &Standard, source: &str, info: CalibratedInfo) -> 
             translation: None,
             calibrated: Some(info),
             validated: None,
+            golden: None,
         },
         relations: Vec::new(),
         conclusion,

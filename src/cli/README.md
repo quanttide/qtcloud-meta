@@ -1,6 +1,6 @@
 # qtcloud-meta CLI
 
-量潮元数据命令行，系统的元认知工具：写资料的 AI 没有连续的记忆，概念容易不一致，它把「什么算一致」立成概念体系，拿去照系统写下的资料。出四份报告：范式内看这套结构自不自洽、能不能复合出新关系；范式间看两个范式之间怎么走映射、缺什么规则；属性校准看字段用法合不合标准；本体校验看一份本体是否落在 provider 规格第 4 节的本体子集内。报告只出事实，判断由拿报告的一侧做。
+量潮元数据命令行，系统的元认知工具：写资料的 AI 没有连续的记忆，概念容易不一致，它把「什么算一致」立成概念体系，拿去照系统写下的资料。出五份报告：范式内看这套结构自不自洽、能不能复合出新关系；范式间看两个范式之间怎么走映射、缺什么规则；属性校准看字段用法合不合标准；本体校验看一份本体是否落在 provider 规格第 4 节的本体子集内；黄金记录校验按本体与规格第 5.2 节逐条核本地黄金记录。另有 `whoami` 只读查 qtcloud-auth 账号。报告只出事实，判断由拿报告的一侧做。
 
 ## 安装
 
@@ -15,7 +15,8 @@ qtcloud-meta paradigm within  <范式>            [--format md|json] [--out <路
 qtcloud-meta paradigm between <源范式> <目标范式> [--format md|json] [--out <路径>]
 qtcloud-meta property calibrate <YAML文件...> [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta ontology validate  <本体文件...>  [--format md|json] [--out <路径>] [--strict]
-qtcloud-meta record create     <文件或目录...>
+qtcloud-meta golden validate    <黄金记录.json...> [--ontology <本体.yaml>] [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta whoami
 ```
 
 表分两层：仓库内 `examples/paradigm/`、`examples/between/` 是正本——装载时从当前目录向上找文件，找到读文件；装完的二进制在别处运行、向上找不到表目录时，回落到内置快照（三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`），装完即可用。报告的装载步会注明本次读的是文件还是快照。
@@ -31,7 +32,9 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 
 本体校验按 `docs/dev-guide/provider.md` 第 4 节的本体子集逐项核（`examples/ontology/customer.yaml` 为样例）：实体、识别字段、`on_conflict`、属性类型与约束逐条判，不合规项列规则、字段与原因，合规则交代解析出的实体、识别字段、属性清单与约束。
 
-记录提交走 REST：`record create` 读本地 JSON（一条记录一个对象、数组或目录里的 `.json`），逐条 POST 到网关 `/records`（基址取 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`），逐条打印已提交／失败并汇总；任一条失败退出码非零。客户端只做 JSON 可解析与必需字段存在性检查，本体与属性校验在服务端。
+黄金记录校验按 `docs/dev-guide/provider.md` 第 5.2 节的黄金记录字段与第 4 节的本体子集逐条核本地 JSON（一条对象、数组或目录里的 `.json`）：`mdm_id` 形如 `MDM-C-{6位数字}`，属性同层按本体核必填／类型／枚举／`pattern`／两条白名单约束，`sources[]` 每项 `sys`／`id` 安全字符且 `synced_at` 为 RFC3339，`updated_at` 为 RFC3339；本体默认 `examples/ontology/customer.yaml`，可用 `--ontology` 换。不合规项逐条列规则、字段、原因，`--strict` 转非零退出。本命令只读本地，不提交、不联网——命令行不提供提交命令。
+
+账号查询按量潮凭据惯例走 `whoami`：从 `QTCLOUD_CREDENTIALS`（默认 `~/.config/quanttide/credentials.json`）按身份云地址键（网关基址去尾斜杠 + `/qtcloud-auth`）取令牌，只读 `GET <基址>/me`（基址取 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`），打印返回的账号 JSON；没有令牌直接报错并指去 `qtcloud-auth login`，不自动登录。
 
 ## 文档
 
@@ -39,7 +42,7 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 
 ## 依赖
 
-范式底座是 [lau-category-theory](https://crates.io/crates/lau-category-theory) 0.1.0（MIT），本体与报告的序列化用 serde 系；记录提交的 HTTP 客户端用 reqwest（rustls）。
+范式底座是 [lau-category-theory](https://crates.io/crates/lau-category-theory) 0.1.0（MIT），本体与报告的序列化用 serde 系；`whoami` 的 HTTP 客户端用 reqwest（rustls）。
 
 ## 许可
 

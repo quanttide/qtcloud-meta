@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.0-beta.2；四条分析命令与 `record create` 记录提交命令可用，本体文件写入与 `between` 拆分尚未实现
+状态 已实现并发布 0.1.0-beta.3；四条分析/本体校验命令，外加 `golden validate` 黄金记录校验与 `whoami` 账号查询可用；不提供提交命令，本体文件写入与 `between` 拆分尚未实现
 工程位置 `src/cli/`
 事实源 `src/cli/src/` 源码与 `src/cli/Cargo.toml`；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应接口参考 [api-references/cli.md](../api-references/cli.md)
@@ -16,14 +16,14 @@
 1.1 定位
 
 · 系统的元认知工具：把「什么算一致」立成概念体系，拿命令行去照系统写下的资料。
-· 四条分析子命令与一条记录提交子命令已实现：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）、`record create`（记录提交到网关 `/records`）。
-· 分析命令只出事实不做裁决：报告列事实与轨迹，判断由拿报告的一侧做；规则写死，不调 LLM。记录提交把本地 JSON 逐条送网关，本体与属性校验由服务端做。
+· 四条分析/本体校验子命令与两条只读命令已实现：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）、`golden validate`（黄金记录校验）、`whoami`（qtcloud-auth 账号查询）。
+· 只出事实不做裁决：报告列事实与轨迹，判断由拿报告的一侧做；规则写死，不调 LLM。资源名只认本体、黄金记录这类原始建模资源（`ontology`、`golden`、`mapping`、`quarantine`、`counter`），命令行不提供提交命令。
 
 1.2 边界
 
-· 分析命令纯本地计算：只读本地 YAML 表与命令行给出的 YAML 文件，不请求 provider、不联网、不调 LLM。
-· `record create` 只走网关 `POST <基址>/records`（基址 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`，与 lite 同一口径）；不直连对象存储、不在 CLI 里做签名；客户端只做 JSON 可解析与必需字段（`source_sys` / `source_id` / `data`）存在性检查。
-· 分析命令不写任何表：只读、只出报告。本体文件写入（录入、审批、写回本体）只有方案，命令未实现。
+· 分析与校验命令纯本地计算：只读本地 YAML/JSON 表与命令行给出的文件，不请求 provider、不联网、不调 LLM；`golden validate` 只读本地黄金记录，不提交、不写对象存储。
+· `whoami` 按量潮凭据惯例从共享凭据文件取令牌（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`，键 = 网关基址去尾斜杠 + `/qtcloud-auth`），只读 `GET <基址>/me`（基址 `QTCLOUD_META_API_BASE_URL`，默认 `https://api.quanttide.com/qtcloud-meta`，与 lite 同一口径）；不做登录、不自动签发令牌。
+· 分析/校验命令不写任何表：只读、只出报告。命令行不提供提交或写入命令；本体文件写入（录入、审批、写回本体）只有方案，命令未实现。
 · `between` 的拆分设计（`between unify` / `between interface`）未实施：`src/main.rs` 现在仍是一个 `between` 吃两个范式，对接型（函子校验）没有实现。
 · 表是文件、快照保底：装载从当前目录向上最多 8 级找 `examples/<子目录>/`，找到读文件写路径进报告，找不到回落编译进二进制的快照并注明「内置快照」。
 
@@ -39,8 +39,9 @@ src/cli/
 ├── README.md / CHANGELOG.md / CONTRIBUTING.md
 ├── src/
 │   ├── main.rs                 参数解析与退出码
-│   ├── lib.rs                  库入口，导出 paradigm 与 record
-│   ├── record.rs               记录提交：读 JSON、必需字段预检、POST /records、汇总
+│   ├── lib.rs                  库入口，导出 paradigm、golden 与 whoami
+│   ├── golden.rs               黄金记录校验：读 JSON、按本体与规格第 5.2 节逐条核、报告
+│   ├── whoami.rs               账号查询：读共享凭据取令牌、GET /me、打印账号 JSON
 │   └── paradigm/
 │       ├── mod.rs              导出 within / between / property / common
 │       ├── common.rs           共用 Report / Step / Results / 渲染出口 / 向上找表
@@ -60,7 +61,8 @@ src/cli/
 │   └── paradigm_between.rs     调用示例
 ├── tests/
 │   ├── ontology_cli.rs         本体校验命令进程级测试（退出码与输出）
-│   └── record_cli.rs           记录提交命令进程级测试（本机假网关，禁真实网络）
+│   ├── golden_cli.rs           黄金记录校验命令进程级测试（合规、违规、--strict、--ontology）
+│   └── whoami_cli.rs           账号查询命令进程级测试（本机假网关，禁真实网络）
 ├── scripts/
 │   ├── validate-version.sh     对齐 tag 与 Cargo.toml 版本
 │   └── validate-changelog.sh   查 CHANGELOG 条目
@@ -69,9 +71,10 @@ src/cli/
 
 2.2 模块职责
 
-· `main.rs`：clap 解析 `paradigm` / `property` / `ontology` / `record` 及子命令，装 `Options`（或直接传文件列表），调各模块 `run()`，`finish` 把 `Result<(), String>` 转退出码。
-· `lib.rs`：库入口，`pub mod paradigm; pub mod record;`；二进制与 `examples/` 共用这一层。
-· `record.rs`：`run_create` 读入文件/目录（对象一条、数组拆多条、目录按文件名排序读 `.json`），只做 JSON 可解析与 `source_sys` / `source_id` / `data` 必需字段预检，逐条 `reqwest::blocking` POST `<基址>/records`，201 取 `object` 记成功、非 201 按 `error.{code,message}` 记失败；逐条打印并汇总，有失败退出 1。
+· `main.rs`：clap 解析 `paradigm` / `property` / `ontology` / `golden` 子命令与 `whoami`，装 `Options`（或直接传文件列表），调各模块 `run()`，`finish` 把 `Result<(), String>` 转退出码。
+· `lib.rs`：库入口，`pub mod paradigm; pub mod golden; pub mod whoami;`；二进制与 `examples/` 共用这一层。
+· `golden.rs`：`run` 读本体（默认 `examples/ontology/customer.yaml`，`--ontology` 可换；先按 `ontology::validate_text` 同口径自检）与本地黄金记录（对象一条、数组拆多条、目录按文件名排序读 `.json`），逐条核 `mdm_id`（`MDM-C-{6位数字}`）、本体属性（required/type/enum/values/pattern/两条白名单约束/识别字段）、`sources[]`（`sys`/`id` 安全字符、`synced_at` RFC3339）与 `updated_at`（RFC3339）；报告挂 `results.golden`，`--strict` 有不合规退出 1。
+· `whoami.rs`：从共享凭据文件按身份云地址键取令牌，只读 `reqwest::blocking` GET `<基址>/me` 带 `Authorization: Bearer <token>`，成功打印账号 JSON，401/502 按 `error.{code,message}` 打印并退出 1；无令牌或文件/该节缺失直接报错并指去 `qtcloud-auth login`，不发请求。
 · `paradigm/common.rs`：一份 `Report`（`trace` 过程维度 + `results` 结果维度 + `relations` / `conclusion` / `pending`），Markdown 与 JSON 两个出口共用；`find_table_file` 负责向上找表。
 · `paradigm/within.rs`：读本体 YAML（`OntologyDef` / `ConceptDef` / `EdgeDef` / `AxiomDef`），转成 `lau-category-theory` 的 `FiniteCategory`，跑范式定律、结构公理、领域公理、复合与派生。
 · `paradigm/between/common.rs` 与 `unify.rs`：固定五步「选定范式 → 映射翻译 → 冲突检查 → 规则缺失 → 输出结论」；缺规则生成 `change_request` 停在原地，不算错误。
@@ -84,7 +87,7 @@ src/cli/
 · `lau-category-theory` 0.1.0：范式论底座（构造、恒等、复合、公理校验）。
 · `serde` 1（derive）／`serde_json` 1／`serde_yml` 0.0：本体、表与报告的序列化；`serde_yaml` 已归档，用 `serde_yml`。
 · `regex` 1：标准表的 `pattern` 校验。
-· `reqwest` 0.12（`default-features = false`，开 `blocking` / `json` / `rustls-tls`）：记录提交的 HTTP 客户端；走 rustls，不依赖系统 OpenSSL，不引 OSS SDK。
+· `reqwest` 0.12（`default-features = false`，开 `blocking` / `json` / `rustls-tls`）：`whoami` 的 HTTP 客户端；走 rustls，不依赖系统 OpenSSL，不引 OSS SDK。
 · 包元数据：edition 2024，license CC-BY-4.0，repository/homepage `https://github.com/quanttide/qtcloud-meta`。
 
 —
@@ -101,7 +104,7 @@ src/cli/
 
 4. 分析（`build_report`）：范式定律（恒等律、结合律）、结构公理（只对 `Subsumption` / `Parthood` / `Causation` / `Opposition` 四类）、领域公理（`axioms:`，目前只支持 `cardinality` 的 `min: N`）、复合与派生；装配成一份 `Report`。
 
-5. 输出（`common::render_markdown` 或 `render_json`）：Markdown 按 `results` 里的维度选版式（`calibrated` → 属性校准、`loaded` → 范式内、否则范式间）；JSON 是同一份 `Report` 的 `serde_json::to_string_pretty` 加换行。`--out` 给路径就写文件，否则打印到 stdout。
+5. 输出（`common::render_markdown` 或 `render_json`）：Markdown 按 `results` 里的维度选版式（`golden` → 黄金记录校验、`validated` → 本体校验、`calibrated` → 属性校准、`loaded` → 范式内、否则范式间）；JSON 是同一份 `Report` 的 `serde_json::to_string_pretty` 加换行。`--out` 给路径就写文件，否则打印到 stdout。
 
 6. 退出（`main.rs` 的 `finish`）：`Ok(())` → 退出码 0；`Err(message)` → 向 stderr 打「错误：{message}」，退出码 1。`--strict` 且报告里有失败时，先输出报告再返回错误。
 
@@ -110,7 +113,8 @@ src/cli/
 · `paradigm between`：`between::run` → `common::drive` 校验格式、经 `registered` 读两端本体（未注册写「未注册，停」报告并返回错误）→ `unify::run` 读映射表 `examples/between/<源>--<目标>.yaml` → `build_report` 五步装配 → `emit` 写 stdout 或 `--out`。缺规则是停机位：返回 `Ok(())`，报告 `pending` 写 `cr-map-<源名>-<目标名>`。
 · `property calibrate`：`property::run` → `load_standard` 读 `examples/property/standard.yaml`（文件优先、快照保底）并 `standard_self_check` → 逐文件 `calibrate_text` / `walk` / `check_value` → `build_report` → 渲染输出 → `--strict` 判失败。
 · `ontology validate`：`ontology::run` → 逐文件 `validate_text`（YAML → `Value`，按子集规则核 entity / attributes / identity / constraints）→ `build_report` 挂 `results.validated` → 渲染输出 → `--strict` 有不合规转非零。
-· `record create`：`main.rs` 的 `Commands::Record` → `RecordCommands::Create` → `record::run_create(&files)`：`collect_records` 展开文件/目录并预检 → `base_url()` 取 `QTCLOUD_META_API_BASE_URL`（缺省默认基址）拼 `/records` → `reqwest::blocking::Client` 逐条 `submit_one` POST → 逐条打印「已提交 / 失败」→ 打印汇总行 → 有失败返回 `Err`，`finish` 打 stderr 并退出 1。进程级测试用本机 `TcpListener` 假网关，不碰真实网络。
+· `golden validate`：`main.rs` 的 `Commands::Golden` → `GoldenCommands::Validate` → `golden::run(&files, &options)`：`load_ontology` 读本体并 `ontology::validate_text` 自检 → `collect_validations` 展开文件/目录（对象一条、数组拆多条、目录按序读 `.json`）→ `validate_value` 逐条核 `mdm_id` / 属性 / `sources[]` / `updated_at` → `build_report` 挂 `results.golden` → 渲染输出 → `--strict` 有不合规转非零。
+· `whoami`：`main.rs` 的 `Commands::Whoami` → `whoami::run()`：`base_url()` 取 `QTCLOUD_META_API_BASE_URL`，`auth_issuer` 拼凭据节键，`token()` 读凭据文件（缺文件/缺节直接报错并指去 `qtcloud-auth login`），`reqwest::blocking::Client` GET `<基址>/me` 带 Bearer，成功打印响应体、非成功按 `describe_error` 打印并返回 `Err`。进程级测试用本机 `TcpListener` 假网关，不碰真实网络。
 
 —
 
@@ -118,10 +122,10 @@ src/cli/
 
 4.1 加一个子命令
 
-1. 在 `src/main.rs` 的 `Commands` / `ParadigmCommands` / `PropertyCommands` / `OntologyCommands` / `RecordCommands` 里加 clap 变体与字段；选项沿用现有风格：`#[arg(long, default_value = "md")] format`、`#[arg(long)] out`、`#[arg(long)] strict`。动作词只用 REST 五词 `list` / `get` / `create` / `update` / `delete`，对象资源形态 `<资源> <动作> [定位]`；分析类命令保留原动词。
-2. 在 `src/paradigm/` 下新建模块，实现 `pub fn run(..., &Options) -> Result<(), String>`；`Options` 与报告结构照现有模块放在自己文件里。资源类命令（如 `record`）不走范式报告，直接放 `src/<资源>.rs`。
+1. 在 `src/main.rs` 的 `Commands` / `ParadigmCommands` / `PropertyCommands` / `OntologyCommands` / `GoldenCommands` 里加 clap 变体与字段；选项沿用现有风格：`#[arg(long, default_value = "md")] format`、`#[arg(long)] out`、`#[arg(long)] strict`。对象资源形态 `<资源> <动作> [定位]`，资源名只用原始建模里的资源（`ontology`、`golden`、`mapping`、`quarantine`、`counter`），动作是非 CRUD 的 `validate` 时与 `ontology validate` 同口径；分析类命令保留原动词。
+2. 在 `src/paradigm/` 下新建模块，实现 `pub fn run(..., &Options) -> Result<(), String>`；`Options` 与报告结构照现有模块放在自己文件里。资源类命令（如 `golden`）与 `whoami` 放 `src/<资源>.rs`，报告仍走 `common::Report`。
 3. 在 `src/paradigm/mod.rs` 加 `pub mod ...;`；如需外部调用再在 `lib.rs` 可达。
-4. 报告走 `common::Report`；如果在 `results` 里加新维度，改 `common.rs` 的 `Results` 字段、`render_markdown` 的分派分支，并配一个版式函数。
+4. 报告走 `common::Report`；如果在 `results` 里加新维度，改 `common.rs` 的 `Results` 字段、`render_markdown` 的分派分支，并配一个版式函数（如 `golden` 维配 `render_golden`）。
 5. 表放 `examples/<子目录>/`；要带内置快照就在模块里 `include_str!` 注册，读表复用 `common::find_table_file` 与 `between/common.rs::load_table` 的写法。
 6. 在模块里补 `#[cfg(test)]` 测试，并同步 `src/cli/docs/` 与仓库 `docs/` 两份文档（本文件与 [api-references/cli.md](../api-references/cli.md)）。
 
@@ -131,7 +135,8 @@ src/cli/
 · 范式间（`src/paradigm/between/`）：五步骨架、`Narration`、`assemble_report`、`change_request_id`、缺规则填表提示都在 `common.rs`；融合型自己的映射读取、冲突判定与结论在 `unify.rs`。将来加对接型照此分工多一个模块，共享层不动。映射表 schema 在 `unify.rs` 的 `BetweenDef` / `MappingDef` / `ConflictDef`。
 · 属性校准（`src/paradigm/property.rs`）：标准自检项改 `standard_self_check`；单处值校验改 `check_value`（目前只实现 `type == "string"` 的 `enum` / `pattern` / `format: uuid`）；走查范围改 `walk`；标准表 schema 在 `Standard` / `PropertyDef`。
 · 本体校验（`src/paradigm/ontology.rs`）：子集判据改 `validate_text` / `check_attribute` / `check_identity`（白名单、实体名、允许类型与属性键都是文件头常量）；校验结果结构在 `OntologyValidation` / `Violation` / `ValidatedInfo`。
-· 四份报告共用的字段在 `src/paradigm/common.rs` 的 `Report` / `Step` / `Results`，改一处四个出口同步。
+· 黄金记录校验（`src/golden.rs`）：规则来自 `rules_from_ontology`（复用本体校验结果）；字段判据改 `validate_mdm_id` / `validate_attributes` / `validate_sources` / `is_rfc3339`；结果结构在 `GoldenValidation` / `GoldenValidatedInfo`（报告挂 `results.golden`，渲染在 `common.rs::render_golden`）。
+· 五份报告共用的字段在 `src/paradigm/common.rs` 的 `Report` / `Step` / `Results`，改一处五个出口同步。
 
 —
 
@@ -147,7 +152,7 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo fmt --check
 ```
 
-· 测试 35 条：单元 27（范式内 4、范式间 3、属性校准 9、本体校验 8、记录提交 3）＋进程级 8（本体校验 3、记录提交 5）；名单跑 `cargo test -- --list` 看。
+· 测试 45 条：单元 34（范式内 4、范式间 3、属性校准 9、本体校验 8、黄金记录校验 7、账号查询 3）＋进程级 11（本体校验 3、黄金记录校验 4、账号查询 4）；名单跑 `cargo test -- --list` 看。
 · 发布门另加 `cargo publish --dry-run --locked`。
 · 手动看报告：
 
@@ -157,7 +162,8 @@ cargo run -- paradigm within qtcloud-work-cli [--format json] [--out <路径>] [
 cargo run -- paradigm between qtcloud-code-cli qtcloud-work-cli
 cargo run -- property calibrate your-table.yaml
 cargo run -- ontology validate examples/ontology/customer.yaml [--format json] [--out <路径>] [--strict]
-QTCLOUD_META_API_BASE_URL=http://127.0.0.1:8787 cargo run -- record create <记录.json|目录>
+cargo run -- golden validate ./MDM-C-000123.json [--ontology examples/ontology/customer.yaml] [--format json] [--out <路径>] [--strict]
+QTCLOUD_META_API_BASE_URL=http://127.0.0.1:8787 QTCLOUD_CREDENTIALS=./creds.json cargo run -- whoami
 cargo run --example paradigm_within
 cargo run --example paradigm_between
 ```
@@ -168,7 +174,7 @@ cargo run --example paradigm_between
 
 6. 发布
 
-· 推 tag `cli/v<版本>`（如 `cli/v0.1.0-beta.2`）触发 `release-cli` 流水线，五个作业依次：
+· 推 tag `cli/v<版本>`（如 `cli/v0.1.0-beta.3`）触发 `release-cli` 流水线，五个作业依次：
   1. `check`：`scripts/validate-version.sh` 校验 tag 版本与 `Cargo.toml` 的 `version` 一致；`scripts/validate-changelog.sh` 要求 `CHANGELOG.md` 有 `## [<版本>]` 小节。
   2. `quality-gates`：上文四条（fmt、test、clippy、publish dry-run）。
   3. `build-binaries`：三平台矩阵构建——`x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`。
@@ -182,12 +188,13 @@ cargo run --example paradigm_between
 7. 边界与不做的事
 
 · 分析命令纯本地、不联网、不调 LLM；报告只出事实，不做裁决、不写表。
-· `record create` 只做提交：不做本体/属性校验（服务端做）、不直写对象存储、不加 `--dry-run` 或自定义动词；一条失败不拦后续，汇总后任一条失败退出 1。
+· 命令行不提供提交命令：不操作 `record` / `inbox` 资源名，`golden validate` 只读本地黄金记录与本体，不提交、不直写对象存储；`whoami` 只读查 `/me`，不自动登录、不签发令牌。
 · 本体文件写入命令未实现（流程定义见 `src/cli/docs/user-guide/ontology.md` 与主文档用户指南）；分析命令不写任何表。
 · 范式间只查表：映射表没有校验（`from` 不在源本体、`to` 不在目标本体都能通过），`between` 不跑 `within` 的任何检查；冲突类型只认 `true_conflict`，其它类型忽略、继续；翻完之后的结构校验（函子定律）未实现。
 · 范式内公理类型只有 `cardinality` 的 `min: N`；结构公理只认四类规范关系；图性质（自环、互指、无边概念）不查。
 · 属性校准只核 YAML（TOML 契约不在靶内），校准值校验只实现 `type: string`，其它 OpenAPI 类型不误报、按未实现处理；标准表自身被跳过（尺子不是测量对象）；标准外字段不算错，进待收录清单，`--strict` 只对失败生效。
 · 本体校验按 provider 规格第 4 节的固定子集判，只认单一实体「客户」与两条白名单约束；`relations` 保留但不解析、不参与判定；文件读不到或 YAML 解析失败算命令错误，不合规是报告事实，`--strict` 才转非零。
+· 黄金记录校验按 provider 规格第 5.2 节黄金记录字段（`mdm_id`、属性同层、`sources[]`、`updated_at`）与第 4 节本体子集判，只读本地，不提交；不合规是报告事实，`--strict` 才转非零。
 · `src/cli/docs/` 内文档全部标 `clarifying`，按 `src/cli/CONTRIBUTING.md` 不是事实源；命令实现以 `src/cli` 代码为准。
 
 —

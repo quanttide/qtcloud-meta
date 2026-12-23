@@ -541,6 +541,7 @@ pub fn build_report(validations: Vec<OntologyValidation>) -> Report {
             translation: None,
             calibrated: None,
             validated: Some(info),
+            golden: None,
         },
         relations: Vec::new(),
         conclusion,

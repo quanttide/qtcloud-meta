@@ -596,6 +596,7 @@ pub fn build_report(onto: &OntologyDef, cat: &FiniteCategory, table_source: &str
             translation: None,
             calibrated: None,
             validated: None,
+            golden: None,
         },
         relations,
         conclusion,

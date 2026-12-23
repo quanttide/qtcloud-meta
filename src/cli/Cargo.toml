@@ -1,8 +1,8 @@
 [package]
 name = "qtcloud-meta-cli"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 edition = "2024"
-description = "量潮元数据命令行：把本体装进范式做结构分析，出范式内、范式间、属性校准与本体校验四份报告"
+description = "量潮元数据命令行：把本体装进范式做结构分析，出范式内、范式间、属性校准与本体校验四份报告，外加黄金记录校验与账号查询"
 license = "CC-BY-4.0"
 repository = "https://github.com/quanttide/qtcloud-meta"
 homepage = "https://github.com/quanttide/qtcloud-meta"
@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-# 属性校准的 pattern 校验（标准表按 OpenAPI 风格写，pattern 是正则）
+# 属性校准与黄金记录校验的 pattern 校验
 regex = "1"
 # 范式论底座，替换 pr4xis（CC-BY-NC-SA-4.0，禁商用）
 lau-category-theory = "0.1.0"
@@ -22,5 +22,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # serde_yaml 已归档，改用维护中的 serde_yml
 serde_yml = "0.0"
-# 记录提交：POST 网关 /records（走 rustls，不依赖系统 OpenSSL）
+# 账号查询：GET 网关 /me（走 rustls，不依赖系统 OpenSSL）
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }

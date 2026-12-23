@@ -16,6 +16,7 @@ use super::between::TranslationInfo;
 use super::ontology::ValidatedInfo;
 use super::property::CalibratedInfo;
 use super::within::{AnalyzedInfo, LoadedInfo, RelationInfo};
+use crate::golden::GoldenValidatedInfo;
 
 // ───────────────────────── 表从哪读 ─────────────────────────
 
@@ -89,6 +90,8 @@ pub struct Results {
     pub calibrated: Option<CalibratedInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub validated: Option<ValidatedInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub golden: Option<GoldenValidatedInfo>,
 }
 
 /// 一份报告：过程轨迹 + 结果，外加关系清单、结论、挂起项三个公共出口。
@@ -116,7 +119,9 @@ pub struct Report {
 
 /// Markdown 出口；按 results 里有哪一维选版式，三个模块共用这一个出口。
 pub fn render_markdown(report: &Report) -> String {
-    if report.results.validated.is_some() {
+    if report.results.golden.is_some() {
+        render_golden(report)
+    } else if report.results.validated.is_some() {
         render_ontology(report)
     } else if report.results.calibrated.is_some() {
         render_property(report)
@@ -375,4 +380,47 @@ fn render_attribute(attribute: &super::ontology::AttributeInfo) -> String {
     } else {
         format!("{}（{}）", attribute.name, parts.join("，"))
     }
+}
+
+/// 黄金记录校验版式：三步轨迹 + 逐条摘要（合规交代 mdm_id，不合规逐条列规则、字段、原因）。
+fn render_golden(report: &Report) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("# 黄金记录校验报告：{}\n\n", report.category));
+    for step in &report.trace {
+        if let Some(note) = &step.note {
+            out.push_str(&format!("- {}：{note}\n", step.name));
+        }
+    }
+    if let Some(golden) = &report.results.golden {
+        out.push_str(&format!(
+            "\n## 校验结果\n- {} 条：合规 {}，不合规 {}，不合规项 {} 处\n",
+            golden.count, golden.passed, golden.failed, golden.violations
+        ));
+        for validation in &golden.validations {
+            let status = if validation.valid {
+                "合规".to_string()
+            } else {
+                format!("不合规（{} 处）", validation.violations.len())
+            };
+            out.push_str(&format!("\n### {}：{status}\n", validation.file));
+            out.push_str(&format!(
+                "- mdm_id：{}\n",
+                validation.mdm_id.as_deref().unwrap_or("（未解析到）")
+            ));
+            if !validation.violations.is_empty() {
+                out.push_str("- 不合规项：\n");
+                for violation in &validation.violations {
+                    out.push_str(&format!(
+                        "  - [{}] {}：{}\n",
+                        violation.rule, violation.field, violation.reason
+                    ));
+                }
+            }
+        }
+    }
+    out.push_str("\n## 结论\n");
+    for (index, line) in report.conclusion.iter().enumerate() {
+        out.push_str(&format!("{}. {line}\n", index + 1));
+    }
+    out
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0-beta.3] - 2026-12-24
+
+### 移除
+
+- 下线提交那一整块：删掉 `record create` 子命令、`src/cli/src/record.rs`、`src/cli/tests/record_cli.rs`、`main.rs` 的 `record` 分支与 `lib.rs` 的 `record` 模块导出；资源名不再允许 `record` 与 `inbox`，命令行只能操作本体、黄金记录这类原始建模资源（`ontology`、`golden`、`mapping`、`quarantine`、`counter`）
+- 命令行不提供提交命令：`golden validate` 只读本地黄金记录与本体，不提交、不联网、不写对象存储
+
+### 新增
+
+- `golden validate <黄金记录.json...> [--ontology <本体.yaml>] [--format md|json] [--out <路径>] [--strict]`：按 `docs/dev-guide/provider.md` 第 5.2 节黄金记录字段与第 4 节本体子集逐条校验（`mdm_id` 形如 `MDM-C-{6位数字}`；属性同层核必填、类型 `string|enum`、枚举 `values`、`pattern`、两条白名单约束与识别字段；`sources[]` 必填非空且每项 `sys`/`id` 只允许 `[A-Za-z0-9_-]+`、`synced_at` RFC3339 形；`updated_at` RFC3339 形）；本体默认 `examples/ontology/customer.yaml`（向上找文件、回落内置快照），`--ontology` 可换；不合规项逐条列规则、字段、原因，`--strict` 转非零退出；报告沿用 `Report` 结构，结果挂 `results.golden`
+- `whoami`：按量潮凭据惯例走 qtcloud-auth 账号系统，只做账号查询、不自建登录——从凭据文件（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`）按身份云地址键（网关基址去尾斜杠 + `/qtcloud-auth`）取 `qtpat_` 令牌，GET `<基址>/me` 带 `Authorization: Bearer <token>` 打印账号 JSON；无令牌/无该节直接报错并说明先跑 `qtcloud-auth login`（不自动登录）；401/502 照错误体打印并非零退出；基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`）
+- 测试：黄金记录校验单元 7 条与进程级 4 条（合规全绿、mdm_id/属性/sources 违规逐条报出、`--strict` 非零、`--ontology` 可换、目录与数组）；账号查询单元 3 条与进程级 4 条（本机 `TcpListener` 假网关：带 Bearer 请求 `/me`、无令牌不发请求、凭据文件缺失报错、401 错误体）
+
+### 变更
+
+- 报告结构 `Results` 增黄金记录校验维 `golden`，Markdown 出口按新维分版式（`render_golden`）
+- 文档同步：`docs/api-references/cli.md` 把 beta.2 的提交节换成 `golden validate` 与 `whoami`（写清不作提交命令）；`docs/dev-guide/cli.md` 同步模块、依赖与调用链；`src/cli/README.md` 同步用法；`ROADMAP.md` 同步本版
+- 版本升 `0.1.0-beta.3`
+
 ## [0.1.0-beta.2] - 2026-12-24
 
 ### 新增

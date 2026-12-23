@@ -2,7 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
-use qtcloud_meta_cli::record;
+use qtcloud_meta_cli::{golden, whoami};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -29,11 +29,13 @@ enum Commands {
         #[command(subcommand)]
         sub: OntologyCommands,
     },
-    /// 记录：提交本地记录到网关
-    Record {
+    /// 黄金记录：按本体校验本地黄金记录 JSON
+    Golden {
         #[command(subcommand)]
-        sub: RecordCommands,
+        sub: GoldenCommands,
     },
+    /// 账号查询：从共享凭据取令牌查身份云 /me
+    Whoami,
 }
 
 #[derive(Subcommand)]
@@ -106,12 +108,24 @@ enum OntologyCommands {
 }
 
 #[derive(Subcommand, Debug)]
-enum RecordCommands {
-    /// 提交记录：把本地 JSON 记录逐条 POST 到网关 /records
-    Create {
-        /// 记录 JSON 文件（对象或数组）或包含 .json 的目录
+enum GoldenCommands {
+    /// 黄金记录校验：按本体逐项核本地黄金记录 JSON（不提交）
+    Validate {
+        /// 黄金记录 JSON 文件（对象或数组）或包含 .json 的目录
         #[arg(value_name = "FILE", required = true)]
         files: Vec<PathBuf>,
+        /// 本体 YAML 文件，缺省 examples/ontology/customer.yaml
+        #[arg(long)]
+        ontology: Option<PathBuf>,
+        /// 输出格式：md 或 json
+        #[arg(long, default_value = "md")]
+        format: String,
+        /// 输出文件路径，缺省打印到 stdout
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// 严格模式：任一条黄金记录不合规即非零退出
+        #[arg(long)]
+        strict: bool,
     },
 }
 
@@ -172,9 +186,24 @@ fn main() -> std::process::ExitCode {
                 finish(ontology::run(&files, &options))
             }
         },
-        Commands::Record { sub } => match sub {
-            RecordCommands::Create { files } => finish(record::run_create(&files)),
+        Commands::Golden { sub } => match sub {
+            GoldenCommands::Validate {
+                files,
+                ontology,
+                format,
+                out,
+                strict,
+            } => {
+                let options = golden::Options {
+                    ontology,
+                    format,
+                    out,
+                    strict,
+                };
+                finish(golden::run(&files, &options))
+            }
         },
+        Commands::Whoami => finish(whoami::run()),
     }
 }
 
