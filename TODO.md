@@ -48,6 +48,6 @@
 
 ## 正式版 `0.1.0`
 
-- [x] 四个端位正式 tag：`provider/v0.1.0`、`site/v0.1.0`、`cli/v0.1.0`、`lite/v0.1.0`（provider / site / cli / lite 已打，studio 只打 tag）
-- [ ] 线上回读三处：`/version` 与 tag 同号、站点 200、网关端点通
-- [ ] 平台仓应用表与根 CHANGELOG 收口
+- [x] 各端位正式 tag：`provider/v0.1.0`、`site/v0.1.0`、`cli/v0.1.0`、`lite/v0.1.0`、`studio/v0.1.0` 与主仓 `v0.1.0`（studio 只打 tag，上线归 `0.1.1`）
+- [x] 线上回读三处：`/version` 为 `0.1.0` 与 tag 同号、站点与 lite 均 200、网关端点通；crates.io `qtcloud-meta-cli 0.1.0`
+- [x] 平台仓应用表（`cli/v0.1.0`）与根 CHANGELOG（`[Unreleased]` 记一条）收口
