@@ -220,8 +220,8 @@ cargo run --example paradigm_between
 · 推 tag `cli/v<版本>`（如 `cli/v0.1.0-beta.3`）触发 `release-cli` 流水线，五个作业依次：
   1. `check`：`scripts/validate-version.sh` 校验 tag 版本与 `Cargo.toml` 的 `version` 一致；`scripts/validate-changelog.sh` 要求 `CHANGELOG.md` 有 `## [<版本>]` 小节。
   2. `quality-gates`：上文四条（fmt、test、clippy、publish dry-run）。
-  3. `build-binaries`：三平台矩阵构建——`x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`。
-  4. `upload-release-assets`：附件名规整为 `qtcloud-meta-linux-x86_64`、`qtcloud-meta-macos-arm64`、`qtcloud-meta-windows-x86_64.exe`；建或复用 GitHub Release；版本含 `-alpha` / `-beta` / `-rc` 标 prerelease。
+  3. `build-binaries`：两平台矩阵构建——`x86_64-unknown-linux-gnu`、`x86_64-pc-windows-msvc`（macOS 不造二进制：`macos-latest` 常排队后被取消会拖红发布链，macOS 用户用 `cargo install qtcloud-meta-cli`）。
+  4. `upload-release-assets`：附件名规整为 `qtcloud-meta-linux-x86_64`、`qtcloud-meta-windows-x86_64.exe`；建或复用 GitHub Release；版本含 `-alpha` / `-beta` / `-rc` 标 prerelease（`if: always() && check 成功`，个别构建异常不拖累已成功产物上传）。
   5. `publish-crate`：发 crates.io（包名 `qtcloud-meta-cli`）；先查该版本是否已存在，已存在则跳过，否则 `cargo publish --locked`。
 · 发版前对齐三样：`Cargo.toml` 的 `version` 与 tag 一致、`CHANGELOG.md` 有对应条目、工作区干净。
 · crates.io 安装口径：`cargo install qtcloud-meta-cli`，装完得到 `qtcloud-meta` 命令。

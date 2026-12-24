@@ -87,6 +87,7 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 - [x] 文档全线同步：规格的对象布局与路径、api-references 路径表、dev-guide、user-guide、两份 README、支付云规格仓本体索引里的路径示例
 - [x] 数据：`meta` 域三份本体 + 20 条范畴记录；`pay` 域九份本体 + 38 条术语 + 3 条商品记录，全部读回核对（已迁移：`migrate-domain` 搬完 meta 45 个对象与 pay 95 个对象，网关新路由已登记生效）
 - [x] provider 与 cli 随段晋级 `0.1.1-beta.1`，并在 beta 段补齐用户技能反推的缺陷（五端位版本号同号；详下「已知缺陷」）
+- [x] beta 验证一轮：`provider/v0.1.1-beta.1` 部署、`cli/v0.1.1-beta.1` 发 crates.io 与 GitHub Release；线上 `/version` 同号、两域读口与 CLI 只读命令（含 `limit`）回读通过、待判校验用服务端本体通过、crates.io `0.1.1-beta.1` 实际安装可用；期间发现并修两处：网关丢 `limit` query（`categories/quanttide-platform` eae78d1，已重新部署并回读）与 `release-cli` macOS runner 取消致资产上传跳过（改为 linux/windows 两平台矩阵 + 上传 `if: always() && check 成功`，本轮 linux/windows 资产已手动补传）
 
 **升 rc 的判据**：两域与三中心口径一致；五端位与主仓版本同号；仓内与文档无旧路径残留。
 

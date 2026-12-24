@@ -29,6 +29,7 @@
 - [x] 本体子集收紧：`list` 属性除不带 `values` 外也不得带 `pattern`（与 cli、SKILL 口径一致）
 - [x] 与 cli 共读 `fixtures/conformance/` 判据一致性夹具（`internal/mdm/conformance_test.go`），同一份本体与待判数据变异用例两端测试同跑
 - [x] CHANGELOG 补 `provider/v0.1.1-beta.1` 小节（Added / Changed）；README、开发指南、接口参考、总览与用户指南同步
+- [x] beta 验证一轮：`provider/v0.1.1-beta.1` 已推 tag 并部署，线上 `/version` 同号、两域读口与 `/domains` 回读通过
 
 ## 下一版：`provider/v0.1.1`（领域隔离，rc 段）
 

@@ -1,5 +1,6 @@
 # 发布 CLI：推送 tag（cli/*，如 cli/v0.1.0-alpha.1）时：
-#   check → quality-gates → build-binaries（三平台矩阵）→ upload-release-assets → publish-crate（crates.io）
+#   check → quality-gates → build-binaries（linux / windows 两平台矩阵）→ upload-release-assets → publish-crate（crates.io）
+#   macOS 不造二进制（macos-latest 常排队后被取消，会拖红发布链）；macOS 用户用 cargo install。
 # 结构对齐 qtcloud-work 的 release-cli.yml；该仓特有的用例对账与行数门禁不适用本仓
 # （本仓没有 tests/ 用例制度，也没有「单文件 ≤ 250 行」的约定），因此不设。
 
@@ -62,16 +63,12 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             ext: ""
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            ext: ""
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             ext: ".exe"
     runs-on: ${{ matrix.os }}
-    # macOS runner 常排长队或被取消，别让它卡住后面的 crates.io 发布：
-    # 这一条允许失败，linux / windows 的产物照旧出，publish-crate 也不等二进制。
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # 只建 linux / windows 两个可靠平台；macOS 没有稳定 runner（常排队后被取消），
+    # 需要 macOS 二进制的用户用 `cargo install qtcloud-meta-cli`（crates.io 已发）。
     defaults:
       run:
         working-directory: src/cli
@@ -90,6 +87,7 @@ jobs:
 
   upload-release-assets:
     needs: [check, build-binaries]
+    if: ${{ always() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,11 +101,9 @@ jobs:
           # 缺哪个平台的产物就跳过那一行：二进制不是发布的必要条件，别为它把整条链拖红
           [ -f release-assets/qtcloud-meta-x86_64-unknown-linux-gnu/qtcloud-meta ] && \
             mv release-assets/qtcloud-meta-x86_64-unknown-linux-gnu/qtcloud-meta release-assets/qtcloud-meta-linux-x86_64
-          [ -f release-assets/qtcloud-meta-aarch64-apple-darwin/qtcloud-meta ] && \
-            mv release-assets/qtcloud-meta-aarch64-apple-darwin/qtcloud-meta release-assets/qtcloud-meta-macos-arm64
           [ -f release-assets/qtcloud-meta-x86_64-pc-windows-msvc/qtcloud-meta.exe ] && \
             mv release-assets/qtcloud-meta-x86_64-pc-windows-msvc/qtcloud-meta.exe release-assets/qtcloud-meta-windows-x86_64.exe
-          chmod +x release-assets/qtcloud-meta-linux-x86_64 release-assets/qtcloud-meta-macos-arm64 2>/dev/null || true
+          chmod +x release-assets/qtcloud-meta-linux-x86_64 2>/dev/null || true
           ls -l release-assets
       - name: ensure release exists
         env:
@@ -134,7 +130,7 @@ jobs:
         run: |
           # 有多少传多少：缺一个平台的产物不该让这一步红掉
           files=()
-          for f in release-assets/qtcloud-meta-linux-x86_64 release-assets/qtcloud-meta-macos-arm64 release-assets/qtcloud-meta-windows-x86_64.exe; do
+          for f in release-assets/qtcloud-meta-linux-x86_64 release-assets/qtcloud-meta-windows-x86_64.exe; do
             [ -f "$f" ] && files+=("$f")
           done
           if [ ${#files[@]} -eq 0 ]; then

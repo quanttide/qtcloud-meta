@@ -9,6 +9,7 @@
 - [x] 段间晋级：alpha 段判据达成（域形状落地、测试全绿；两域迁移完成且读回与迁移前一致；网关新路由登记生效，见仓根 `TODO.md`），`Cargo.toml` / `Cargo.lock` → `0.1.1-beta.1`；版本号与其余四端位同号
 - [x] beta 段补齐用户技能反推的缺陷：`--version`、待判校验与 `--pending`、`golden validate --domain/--entity`、只读命令（`golden list/get/index`、`mapping get`、`quarantine list/get`）、`--examples-dir`、`ontology update` 本地校验与 `--dry-run`、共享一致性夹具；详见下方「下一版」已知缺陷列表
 - [x] CHANGELOG 补 `0.1.1-beta.1` 小节（Added / Changed）；README、开发指南、接口参考、总览与用户指南同步
+- [x] beta 验证一轮：`cli/v0.1.1-beta.1` 已推 tag、发 crates.io 与 GitHub Release（linux/windows 资产补传）；crates.io 实际安装可用，线上只读命令与 `golden validate --pending --domain/--entity` 回读通过；期间发现网关丢 `limit` query（平台仓修）与 release-cli macOS runner 取消致资产上传跳过（改为 linux/windows 两平台矩阵）
 
 ## 已完成（`cli/v0.1.1-alpha.1`：领域隔离）
 
