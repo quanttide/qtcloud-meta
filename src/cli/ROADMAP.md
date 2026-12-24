@@ -33,6 +33,22 @@
 
 - 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
 - 待 rc 段收口（版本同号、观察期无阻塞缺陷、文档无旧路径残留）
+- 已知缺陷（从用户技能 `assets/skills/qtcloud-meta` 的绕法反推；rc 段只收不改服务端路径/字段/错误码、不破既有命令的项）：
+  - [ ] 版本不可查：没有 `--version`，也没有 `version` 子命令，技能只能写死版本并让用户以 `--help` 为准；补版本输出。
+  - [ ] `golden validate` 只校成型黄金记录，不校待判数据（技能只能写「别拿它校待判数据」）：待判数据 `{source_sys, source_id, data}` 没法本地校验，只能 `golden create` 提交等服务端 400；补待判模式，本地按本体校外壳、必填、类型、枚举、`pattern`、`list`、约束；`golden create` 可复用同一套本地预检（不替代服务端验收）。
+  - [ ] `golden validate` 本体来源暗坑：默认 `examples/ontology/category.yaml`，找不到就静默回落内置快照；跨域（如 `pay/order`）要手工 `ontology get` + `--ontology`，忘参会用错本体校（技能只能写绕法）；补 `--domain` / `--entity` 直接向 provider 取本体，或未显式给本体时明确提示缺省只适用于 `meta/category`。
+  - [ ] 写成功读不回／隔离不可见：provider 已有域段读口 `GET /domains/{domain}/golden/{slug}`（含 `?limit=`）、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`，CLI 一个都没封装（技能因此写「没有列黄金记录的命令」；422 进隔离后只有当场 message）；补 `golden list/get/index`、`mapping get`、`quarantine list/get` 只读命令，不动 provider。
+  - [ ] 待判数据外壳不预检：`source_sys` / `source_id` 只允许 `[A-Za-z0-9_-]+`、`data` 须为属性对象、必填字段等都要等服务端 400（技能只能教改用 `<kind>-<value>` 的 ASCII 形状）；并入待判模式的本地校验。
+  - [ ] 分析表装载无显式参数：只能从当前目录向上最多 8 级找 `examples/{paradigm,between,property}/`，找不到静默回落内置三份快照；技能只能教「在能找到表目录的目录里跑」；补显式表目录参数，回落时保留报告标注。
+  - [ ] 判据双实现漂移风险：技能写「服务端与 `ontology validate` 同一套判据」，实际 provider（Go）与 cli（Rust）各自解析校验、靠人工同步；补共享一致性夹具（同一组合规/不合规本体与待判数据在两端测试都跑）。
+  - [ ] `ontology update` 不做本地完整校验与差分：本地只查文件可读、非空、`domain`/`slug` 与 `--domain` 一致，已能本地判出的类型/约束/identity 错误要等服务端 400；且整份替换无 diff、无 `--dry-run`、无备份提示（技能只能教先 `ontology get` 备份）；补提交前本地校验与 `--dry-run`（与「不做的事」里「不做本地本体校验」边界冲突，需拍板）。
+
+## 已知缺陷（超出 rc：需改 provider 接口/模型，或跨端位同步）
+
+- 类型系统、约束语言、复合识别/冲突策略、`source_sys`/`source_id` 字符集：见 `src/provider/ROADMAP.md`「已知缺陷」，cli 校验器随 provider 子集同步扩。
+- `golden create` / `ontology update` 的服务端预演（不落库）要 provider 先给 validate-only / dry-run；本地预检属 rc 可修项（见上）。
+- `golden create` 逐条提交、失败继续，部分成功不可回滚、无批量事务；随 provider 批量语义再定。
+- 本体写入的版本历史、回滚、审计与并发保护（ETag/If-Match）在 provider；cli 只做展示与提示。
 
 ## 已完成（beta 段收尾：`cli/v0.1.0-beta.6`，自举三份本体与通用约束）
 
@@ -80,7 +96,7 @@
 
 ## 之后：`cli/v0.1.0-beta.7`
 
-- `golden list` / `golden get` / `mapping get` / `ontology get` / `quarantine list` 等读命令对齐 provider REST 只读端点（待服务端端点与契约定稿再动）。
+- `golden list` / `golden get` / `golden index` / `mapping get` / `ontology get` / `quarantine list` 等读命令对齐 provider REST 只读端点（域段端点已齐，见上「已知缺陷」，rc 段补）。
 - 本体写入目前只有整份替换；逐条录入、差分更新与审批流不在本版（写入会整份覆盖服务端本体，无版本历史/回滚）。
 - `paradigm between` 拆成 `unify` 与 `interface` 两个子命令（现行设计已定、未实现），旧子命令在本版仍可用。
 - 对接型（函子校验）与 `between` 的结构校验：等字段口径定稿后再动。

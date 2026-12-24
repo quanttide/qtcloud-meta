@@ -95,6 +95,10 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 - [ ] 只改缺陷与文档；域路径、字段、错误码冻结
 - [ ] 各端位 CHANGELOG 收口到 `0.1.1-rc.1`，版本号与 tag 三处同号
 - [ ] 观察期无阻塞缺陷（口径同 0.1.0 rc 段：线上不可用、版本不同号、写口鉴权漏或写成功读不回、文档把没做写成已做）
+- [ ] 用户技能反推的缺陷已录两端位 ROADMAP（`src/provider/ROADMAP.md`、`src/cli/ROADMAP.md`「已知缺陷」）并分流：
+  - [ ] rc 段可修（不改服务端路径/字段/错误码、不破既有命令语义）：cli `--version`；`golden validate` 待判模式与 `golden create` 本地预检；`golden validate` 本体来源（`--domain`/`--entity` 或强制明确本体）；补齐 provider 已有读口的 cli 只读命令（`golden list/get/index`、`mapping get`、`quarantine list/get`，解决写成功读不回与隔离不可见）；分析命令显式表目录参数；provider/cli 判据一致性夹具
+  - [ ] 需拍板（改既定「不做的事」边界）：`ontology update` 提交前本地校验与 `--dry-run`；`golden create` 是否默认本地预检（服务端验收不变）
+  - [ ] 排下一版（改字段/路由/模型，rc 段不做）：本体版本历史/回滚/ETag、本体变更后旧数据重算与影响预览、类型系统（number/boolean/date/对象/typed list）、约束语言扩展、复合识别与冲突策略、`source_sys`/`source_id` 字符集放宽、错误逐条明细、服务端 dry-run/validate-only、批量事务、隔离重放/处置、关系解析、黄金记录列表分页
 
 ### 正式版 `0.1.1`
 

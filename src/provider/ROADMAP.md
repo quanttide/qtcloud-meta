@@ -33,6 +33,22 @@
 - rc 段：版本收口（`provider/v0.1.1-rc.1` → `provider/v0.1.1`，与其余端位同号）、观察期无阻塞缺陷、文档无旧路径残留
 - 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（判据见仓根 `TODO.md`）
 - 不做：不加租户鉴权与域级权限、不引第二套存储、不为旧路径留兼容期
+- 已知缺陷（从用户技能 `assets/skills/qtcloud-meta` 的绕法反推；rc 段只收不改接口/字段/错误码的项）：
+  - [ ] rc 段可修——判据双实现一致性夹具：技能写「服务端与 `ontology validate` 同一套判据」，实际 provider（Go）与 cli（Rust）各自实现、人工同步（类型、`list`、约束语法等）；补共享样例夹具，两端测试同跑。
+  - [ ] 超出 rc，排下一版（改字段/路由/模型或需拍板）：
+    - [ ] 本体无版本历史/回滚/审计，`PUT` 整份覆盖后写赢、无 ETag/If-Match；技能只能教先 `ontology get` 备份。
+    - [ ] 本体变更后旧数据不重算、索引/映射不自动重建，无影响面预览；`id_prefix` 只影响新锚点；技能警示「换识别字段前先想好旧数据归属、旧黄金记录不自动重算」。
+    - [ ] 类型系统窄：只 `string` / `enum` / `list`，无 `number` / `boolean` / `date` / `datetime` / 对象 / 嵌套 / typed list；`list` 仅非空字符串数组；金额只能整数分 + `string` + `pattern`（技能给了整数分绕法）。
+    - [ ] 约束语言只认两类（`<属性> 不可为空`、`<enum>=<取值> 时 <属性> 必填`）；无范围、长度、数值比较、跨字段比较、互斥、正则（除属性 `pattern`）。
+    - [ ] 识别与冲突单薄：`identity.by` 只能单个 `required+unique` 字段，无复合键/多字段判同；`on_conflict` 只 `quarantine`，无合并策略与冲突处置接口。
+    - [ ] `source_sys` / `source_id` 仅 `[A-Za-z0-9_-]+`，中文、空格、`·` 整条拒；技能教用 `<kind>-<value>` 的 ASCII 形状。放宽牵动 mapping / quarantine 对象键与路由，不能 rc 段改。
+    - [ ] 提交校验一次只回第一条违规（`Submit` / `ValidateData` 单 `Violation`），CLI 本地能多报，用户按 message 改一轮撞下一条；错误体无逐条明细数组。
+    - [ ] 无提交 dry-run / validate-only，`POST` 即落库或合并；无批量事务，CLI 逐条提交部分成功不可回滚。
+    - [ ] 隔离区只有 `GET /quarantine` 与 `GET /quarantine/{name}` 读口，无 release / replay / 处置写口；技能只能写「按 message 修正后重提」。
+    - [ ] `relations` 保留但不解析、不校验、不参与判定；无引用完整性或关系查询（技能写「不影响行为」）。
+    - [ ] 黄金记录列举只有 `?limit=` 截断，无游标/分页；CLI 补读命令后大实体回读不全。
+    - [ ] 本体 YAML 是手写行解析器，只认受限写法（简单标量、flow map、列表；不支持锚点、多行、嵌套），技能必须给样板并让 `ontology get` 当参照；换标准 YAML 解析或把子集写进规格明示。
+- 与既有「下一版（超出 MVP）」重合项（并发条件写 ETag/CAS、查询能力、关系能力）收口时合并。
 
 ## 已完成（beta 段收尾：`0.1.0-beta.6`，自举多本体 + 按 slug 分片）
 
