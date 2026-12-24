@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.1-alpha.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）；四条分析/本体校验命令，外加本体写入/读列表/读原文 `ontology update` / `ontology list` / `ontology get`、黄金记录校验/提交 `golden validate` / `golden create` 与 `whoami` 账号查询可用；提交后的校验、合并、进隔离与索引和服务端本体校验都在服务端完成
+状态 已实现并发布 0.1.1-beta.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）；四条分析/本体校验命令，外加本体写入/读列表/读原文 `ontology update` / `ontology list` / `ontology get`、黄金记录校验/提交 `golden validate` / `golden create` 与 `whoami` 账号查询可用；提交后的校验、合并、进隔离与索引和服务端本体校验都在服务端完成
 接口类型 本地命令行；分析与 `golden validate` 纯本地计算；`golden create` 按域与实体 slug 逐条 `POST` 网关 `/domains/{domain}/golden/{slug}` 提交待判数据；`ontology update` 按文件内 `domain` + `slug` 把本体原文整份 `PUT` 到网关 `/domains/{domain}/ontology/{slug}`；`ontology list` 只读查网关 `/domains`（全部域）或 `/domains/{domain}/ontology`（该域），`ontology get` 只读查 `/domains/{domain}/ontology/{slug}`；`whoami` 只读查网关 `/me`
 事实源 `src/cli/src/main.rs`、`src/cli/src/golden.rs`、`src/cli/src/golden_create.rs`、`src/cli/src/ontology_update.rs`、`src/cli/src/ontology_read.rs`、`src/cli/src/whoami.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应开发指南 [dev-guide/cli.md](../dev-guide/cli.md)

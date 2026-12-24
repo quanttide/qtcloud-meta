@@ -13,8 +13,8 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 | site | `src/site` | 已上线（Vite + React + TS）；介绍页说明域隔离与两域现状 | `https://meta.cloud.quanttide.com`，见 [site README](../../src/site/README.md) |
 | lite | `src/lite` | 已发版（Vite + React + TS）；只读展示：首页 + 标准范畴，数据读 `/categories` 接口（元云元数据、不属域） | 网页版只读站，见 [lite README](../../src/lite/README.md) |
 | studio | `src/studio` | 已建成（`0.1.1-beta.1`，Flutter Web 只读工作台，三页，按域选择 `meta` / `pay`）；构建产物未上线 | [studio 交互设计](studio.md)、[studio 数据读面](../api-references/studio.md)，见 [studio README](../../src/studio/README.md) |
-| cli | `src/cli` | 已发布 `0.1.1-alpha.1`；本体校验/读写、黄金记录校验/提交、账号查询与三条分析命令可用 | 命令行，见 [CLI 文档](../../src/cli/docs/index.md) |
-| provider | `src/provider` | 已发布 `provider/v0.1.1-alpha.1`；领域隔离的主数据 + 配套本体读写面（`/domains`、`/domains/{domain}/…`）与 `/healthz`、`/version`、`/me`、`/categories*` | 见 [provider README](../../src/provider/README.md) |
+| cli | `src/cli` | 已发布 `0.1.1-beta.1`；本体校验/读写、黄金记录校验/提交、账号查询与三条分析命令可用 | 命令行，见 [CLI 文档](../../src/cli/docs/index.md) |
+| provider | `src/provider` | 已发布 `provider/v0.1.1-beta.1`；领域隔离的主数据 + 配套本体读写面（`/domains`、`/domains/{domain}/…`）与 `/healthz`、`/version`、`/me`、`/categories*` | 见 [provider README](../../src/provider/README.md) |
 
 此前的旧 `src/studio` 已迁出至归档仓 platform/studio，新工作台设计见 [studio 交互设计](studio.md)。
 
@@ -24,7 +24,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 - `docs/index.md`：现行方案总览（以主数据与配套本体为中心），只保留全局结构与文档导航；
 - `docs/user-guide/index.md`：用户指南，主数据接入的使用过程与示例；
 - `docs/dev-guide/index.md`：本文件，方案细节与维护任务；
-- `docs/dev-guide/provider.md` / `docs/api-references/provider.md`：基于对象存储的主数据与本体规格，以及它们之上的 REST 读写口（**已实现，`provider/v0.1.1-alpha.1`，领域隔离**），是主数据线的事实源；
+- `docs/dev-guide/provider.md` / `docs/api-references/provider.md`：基于对象存储的主数据与本体规格，以及它们之上的 REST 读写口（**已实现，`provider/v0.1.1-beta.1`，领域隔离**），是主数据线的事实源；
 - `src/cli/`：已实现的命令行工程与它的文档（`src/cli/docs/`），见 [CLI 文档](../../src/cli/docs/index.md)；
 - `docs/dev-guide/cli.md` / `docs/api-references/cli.md`：命令行工程与子命令参考；
 - `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页）；只读三页已建成（`0.1.1-beta.1`）；
@@ -42,7 +42,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 
 ### 整体结构
 
-三层不推翻，重心移到 L1 主数据与配套的 L2 本体：当前主线是「主数据 + 配套本体」（**已实现并发布，`provider/v0.1.1-alpha.1`**）：`0.1.1` 起按领域（domain）隔离，域是对象键与接口路径的首段、`slug` 只在域内唯一，已入 `meta`（元云自己）与 `pay`（支付云）两域；实体按域内 slug 分片，本体是三份核心本体（范畴、本体、黄金记录）与后续按同一形状扩的实体；唯一持久化基座是对象存储桶 `qtcloud-meta-provider`，不引入数据库与消息队列；HTTP 只有只读面（`GET /domains` 与 `/domains/{domain}/…`）与两条要身份云的写口（`POST /domains/{domain}/golden/{slug}`、`PUT /domains/{domain}/ontology/{slug}`）。L3 范式分析仍是已发布能力，与主线并行。
+三层不推翻，重心移到 L1 主数据与配套的 L2 本体：当前主线是「主数据 + 配套本体」（**已实现并发布，`provider/v0.1.1-beta.1`**）：`0.1.1` 起按领域（domain）隔离，域是对象键与接口路径的首段、`slug` 只在域内唯一，已入 `meta`（元云自己）与 `pay`（支付云）两域；实体按域内 slug 分片，本体是三份核心本体（范畴、本体、黄金记录）与后续按同一形状扩的实体；唯一持久化基座是对象存储桶 `qtcloud-meta-provider`，不引入数据库与消息队列；HTTP 只有只读面（`GET /domains` 与 `/domains/{domain}/…`）与两条要身份云的写口（`POST /domains/{domain}/golden/{slug}`、`PUT /domains/{domain}/ontology/{slug}`）。L3 范式分析仍是已发布能力，与主线并行。
 
 ```text
 ┌─────────────────────────────────────────────┐
@@ -118,7 +118,7 @@ oss://qtcloud-meta-provider/
 
 ### 与 L3 范式分析的关系
 
-三层职责不变，变的是重心：主数据与配套本体已实现并发布（`provider/v0.1.1-alpha.1`，领域隔离），范式分析同样是已实现并发布的能力（`cli/v0.1.1-alpha.1`），与主数据线并行。命令是纯本地只读计算：只读本地 YAML 表并出报告，不请求 provider、不调 LLM、不写任何表，因此与对象存储链路不耦合。三条子命令是 `paradigm within`、`paradigm between`、`property calibrate`，细节见 [CLI 文档](../../src/cli/docs/index.md)、[cli 开发指南](cli.md) 与 [cli API 参考](../api-references/cli.md)。
+三层职责不变，变的是重心：主数据与配套本体已实现并发布（`provider/v0.1.1-beta.1`，领域隔离），范式分析同样是已实现并发布的能力（`cli/v0.1.1-beta.1`），与主数据线并行。命令是纯本地只读计算：只读本地 YAML 表并出报告，不请求 provider、不调 LLM、不写任何表，因此与对象存储链路不耦合。三条子命令是 `paradigm within`、`paradigm between`、`property calibrate`，细节见 [CLI 文档](../../src/cli/docs/index.md)、[cli 开发指南](cli.md) 与 [cli API 参考](../api-references/cli.md)。
 
 ### 明确不做
 
