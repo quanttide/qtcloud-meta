@@ -73,7 +73,7 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 ### alpha 段（provider 与 cli 先行）
 
 - [x] provider `0.1.1-alpha.1`：本体子集收 `domain`（必填、格式校验）；对象键与路由加域段；`GET /domains`；`migrate-domain` 子命令（按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器）；测试与文档同步
-- [ ] cli `0.1.1-alpha.1`：`ontology validate` 校 `domain`；`ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain`（写命令必填，读命令可省）；`ontology update` 以文件内 `domain` + `slug` 定目标；测试与文档同步
+- [x] cli `0.1.1-alpha.1`：`ontology validate` 校 `domain`；`ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain`（写命令必填，读命令可省）；`ontology update` 以文件内 `domain` + `slug` 定目标；测试与文档同步
 
 **升 beta 的判据**：provider 与 cli 的域形状落地、测试全绿；桶里 `meta` 与 `pay` 两域迁移完成且读回与迁移前一致；网关新路由登记生效。
 
@@ -83,7 +83,7 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 - [ ] lite：读面仍走 `/categories*`（元云元数据、域外），路径不动；文档补一句域说明
 - [ ] studio：三页加域选择（默认 `meta`，可选 `pay`），读面路径改 `/domains/{domain}/…`；构建产物上线并入本线（建站点桶与发版流水线）
 - [ ] 文档全线同步：规格的对象布局与路径、api-references 路径表、dev-guide、user-guide、两份 README、支付云规格仓本体索引里的路径示例
-- [ ] 数据：`meta` 域三份本体 + 20 条范畴记录；`pay` 域九份本体 + 38 条术语 + 3 条商品记录，全部读回核对
+- [x] 数据：`meta` 域三份本体 + 20 条范畴记录；`pay` 域九份本体 + 38 条术语 + 3 条商品记录，全部读回核对（已迁移：`migrate-domain` 搬完 meta 45 个对象与 pay 95 个对象，网关新路由已登记生效）
 
 **升 rc 的判据**：两域与三中心口径一致；五端位与主仓版本同号；仓内与文档无旧路径残留。
 
