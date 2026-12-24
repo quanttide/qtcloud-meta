@@ -183,4 +183,10 @@ jobs:
         if: ${{ contains(github.ref_name, '-') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "${GITHUB_REF_NAME}" --prerelease
+        run: |
+          # 预发布页可能还没被 upload-release-assets 建出来（两个 job 并行），
+          # 所以先 ensure 再标，别让这一步成为发布链的假红灯
+          gh release view "${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" \
+              --title "qtcloud-meta ${GITHUB_REF_NAME}" --generate-notes --prerelease
+          gh release edit "${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" --prerelease
