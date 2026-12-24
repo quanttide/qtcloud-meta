@@ -4,7 +4,28 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
+首个正式版。五个端位同批收口（`provider`、`cli`、`site`、`lite`、`studio` 均为 `0.1.0`），接口形状自此冻结。
+
 ### Added
 
-- 起对外介绍页 `src/site`（`site/v0.1.0-alpha.1`，域名 `meta.cloud.quanttide.com`）与服务端 `src/provider`（`provider/v0.1.0-alpha.1`，经 `api.quanttide.com/qtcloud-meta` 暴露 `/healthz`、`/version`、`/me`）
-- 云资源清单 `manifests/terraform`（FC 函数 `qtcloud-meta-prod`、数据桶 `qtcloud-meta-provider`、站点桶 `qtcloud-meta-site` 与 CDN / DNS）与两条发布流水线 `deploy-site.yml`、`deploy-provider.yml`
+- 元云自己的三份核心本体入库并自举：**范畴**（标准范畴体系，两套九宫格 18 格 + 未入格 2 个）、**本体**（声明实体、识别字段、冲突策略、锚点前缀、属性与约束）、**黄金记录**（锚点、所属实体、来源、更新时间）；20 条范畴作为首批黄金记录走通提交链路
+- provider 按实体 slug 分片：本体 `ontology/{slug}.yaml`、黄金记录 `golden/{slug}/`、计数器 `counter/{slug}_seq.txt`、锚点前缀按本体自述（`^MDM-[A-Z]{1,2}-\d{6}$`）；本体子集扩 `slug`、`id_prefix`、`list` 类型与两类通用约束语法
+- REST 面：读公开（`/ontology`、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/index`、`/golden/{slug}/{mdm_id}`、`/mapping/{source_sys}/{source_id}`、`/quarantine*`、`/healthz`、`/version`、`/me`、`/categories*`）；写两条要身份云 Bearer（`POST /golden/{slug}`、`PUT /ontology/{slug}`）
+- 命令行：`ontology validate/list/get/update`、`golden validate/create`、`whoami`、`paradigm`、`property`；凭据取共享凭据文件里身份云 origin + `/qtcloud-auth` 那节
+- studio 只读工作台三页与站点「形式化智能」主题；工作台构建产物上线归 `0.1.1`
+- 云资源清单 `manifests/terraform`（FC 函数 `qtcloud-meta-prod`、数据桶 `qtcloud-meta-provider`、站点桶 `qtcloud-meta-site`、工作台桶 `qtcloud-meta-lite` 与 CDN / DNS）与发布流水线 `deploy-site.yml`、`deploy-provider.yml`、`deploy-lite.yml`、`release-cli.yml`
+
+### Removed
+
+- 示例客户口径（`ontology/customer.yaml`、`credit_code`、`cust_type`、`MDM-C-` 与旧 `record`/`inbox` 资源名）：仓内、文档与桶里都不再出现
+
+### Changed
+
+- 网关登记改为按 slug 分片的新名（已发布 API 不支持改路径，六个旧名回收重建）
+- `release-cli` 流水线与二进制产物解耦：macOS runner 允许失败，crates.io 发布只等质量门
+
+### 说明
+
+- 各端位细目见各自 CHANGELOG；阻塞缺陷口径与 0.1.1 边界见 [TODO](TODO.md)

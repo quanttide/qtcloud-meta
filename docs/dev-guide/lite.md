@@ -2,7 +2,7 @@ lite 开发指南（网页版只读站）
 
 项 内容
 端位 lite（包名 `qtcloud-meta-lite`，Vite + React + TypeScript 网页版只读站）
-状态 已上线 `https://lite.meta.cloud.quanttide.com`（静态站，数据从网关 `GET /qtcloud-meta/categories` 读取），当前版本 `lite/v0.1.0-rc.1`
+状态 已上线 `https://lite.meta.cloud.quanttide.com`（静态站，数据从网关 `GET /qtcloud-meta/categories` 读取），当前版本 `lite/v0.1.0`
 工程位置 `src/lite/`
 事实源 `src/lite/src/` 源码、`src/lite/package.json`、`src/lite/vite.config.ts`、`src/lite/vitest.config.ts`、`src/lite/eslint.config.js`；包内 [README.md](../../src/lite/README.md)、[CHANGELOG.md](../../src/lite/CHANGELOG.md)、[ROADMAP.md](../../src/lite/ROADMAP.md)
 对应接口参考 [api-references/lite.md](../api-references/lite.md)

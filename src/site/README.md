@@ -54,7 +54,7 @@ src/
 
 站点资源由 [`manifests/terraform/main.tf`](../../manifests/terraform/main.tf) 里的工具仓模块 `aliyun-static-site` 建（桶 + CDN + DNS + 私有回源 + SPA 回退 + `https_force`），起站与改动都在本地 `terraform apply -target=module.site`。`meta.cloud.quanttide.com` 是主站裸域（一层子域），证书复用 `*.cloud.quanttide.com` 泛域名，免单签。
 
-tag 形如 `site/v0.1.0-rc.1`，版本号写在 `package.json` 与 `CHANGELOG.md`，两处一致。
+tag 形如 `site/v0.1.0`，版本号写在 `package.json` 与 `CHANGELOG.md`，两处一致。
 
 ## 许可
 

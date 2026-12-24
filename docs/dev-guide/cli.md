@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.0-rc.1；四条分析/本体校验命令，外加 `ontology update` 本体写入、`ontology list` / `ontology get` 本体读取、`golden validate` 黄金记录校验、`golden create` 黄金记录提交与 `whoami` 账号查询可用；三份自举本体（category / ontology / golden）内建快照，提交后处理与服务端本体校验都在服务端完成，本体写入只有整份替换（无审批流），`between` 拆分尚未实现
+状态 已实现并发布 0.1.0；四条分析/本体校验命令，外加 `ontology update` 本体写入、`ontology list` / `ontology get` 本体读取、`golden validate` 黄金记录校验、`golden create` 黄金记录提交与 `whoami` 账号查询可用；三份自举本体（category / ontology / golden）内建快照，提交后处理与服务端本体校验都在服务端完成，本体写入只有整份替换（无审批流），`between` 拆分尚未实现
 工程位置 `src/cli/`
 事实源 `src/cli/src/` 源码与 `src/cli/Cargo.toml`；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应接口参考 [api-references/cli.md](../api-references/cli.md)

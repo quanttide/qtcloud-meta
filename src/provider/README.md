@@ -1,6 +1,6 @@
 # qtcloud-meta-provider
 
-量潮元云的数据面服务端：Go 单二进制 + FC 3.0 容器部署。当前版本 `0.1.0-rc.1` 交付：
+量潮元云的数据面服务端：Go 单二进制 + FC 3.0 容器部署。当前版本 `0.1.0` 交付：
 
 - HTTP 服务骨架与身份回查（`/healthz`、`/version`、`/me`）；
 - 标准范畴只读端点（`/categories`、`/categories/{name}`，数据来自桶内 `categories.json`）；

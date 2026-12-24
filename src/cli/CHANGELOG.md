@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.0] - 2026-12-24
+
+### 新增
+
+- 0.1.0 正式版交付的能力：
+  - 本体相关命令：`ontology validate`（按本体子集校验一份或多份本体）、`ontology list`、`ontology get <slug>`、`ontology update <本体.yaml>`（按文件内 slug 整份 `PUT /ontology/{slug}`，带 Bearer）；
+  - 黄金记录相关命令：`golden validate`（按本体与规格逐条校验，`mdm_id` 匹配 `^MDM-[A-Z]{1,2}-\d{6}$`）与 `golden create --entity <slug>`（逐条 `POST /golden/{slug}`，带 Bearer）；
+  - 其它命令：`whoami`（GET `/me`）、`paradigm`（`within` / `between`）与 `property calibrate`。
+- 对应 provider 契约：三份核心本体（范畴、本体、黄金记录）、本体按实体 slug 分片、读面公开与两条写口（`POST /golden/{slug}`、`PUT /ontology/{slug}`，需身份云 Bearer）、约束语法白名单与 `list` 类型、mdm_id `^MDM-[A-Z]{1,2}-\d{6}$`、`process` / `rebuild-index`。
+
+### 变更
+
+- `Cargo.toml` / `Cargo.lock` 版本升 `0.1.0`。接口形状自此冻结，0.1.1 起只收非阻塞缺陷。
+
 ## [0.1.0-rc.1] - 2026-12-24
 
 ### 变更

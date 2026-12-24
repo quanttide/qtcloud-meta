@@ -2,9 +2,9 @@
 
 > 写资料的 AI 没有连续的记忆，同一样东西在几处叫法不同、口径不同。qtcloud-meta（量潮元云）现行做法：**以主数据加配套本体为中心**——主数据存事实（黄金记录、源 ID 映射、倒排索引），配套本体存「什么算一致」（实体概念、识别规则、属性约束），两者都以对象存储的文件形式存在，由处理函数串行消费上游投递。
 >
-> 已上线：命令行三条子命令（范式内、范式间、属性校准，见 [CLI 文档](../src/cli/docs/index.md)）、provider（骨架 `/healthz`、`/version`、`/me` 与标准范畴只读端点 `/categories`、`/categories/{name}`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `meta.cloud.quanttide.com`（`site/v0.1.0-rc.1`）、网页版只读站 `lite.meta.cloud.quanttide.com`（`lite/v0.1.0-rc.1`）、只读工作台（Flutter Web，构建产物未上线，`studio/v0.1.0-rc.1`）。
+> 已上线：命令行三条子命令（范式内、范式间、属性校准，见 [CLI 文档](../src/cli/docs/index.md)）、provider（骨架 `/healthz`、`/version`、`/me` 与标准范畴只读端点 `/categories`、`/categories/{name}`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `meta.cloud.quanttide.com`（`site/v0.1.0`）、网页版只读站 `lite.meta.cloud.quanttide.com`（`lite/v0.1.0`）、只读工作台（Flutter Web，构建产物未上线，`studio/v0.1.0`）。
 >
-> 已实现（`provider/v0.1.0-rc.1`）：主数据 + 配套本体的 MVP（多本体按实体 slug 分片：范畴、本体、黄金记录），处理经 `process` / `rebuild-index` 子命令触发；规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
+> 已实现（`provider/v0.1.0`）：主数据 + 配套本体的 MVP（多本体按实体 slug 分片：范畴、本体、黄金记录），处理经 `process` / `rebuild-index` 子命令触发；规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
 
 ## 一、整体结构
 

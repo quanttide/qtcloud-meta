@@ -10,6 +10,20 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0] - 2026-12-24
+
+### Added
+
+- 0.1.0 正式版交付的能力：
+  - 三份核心本体（范畴 `category`、本体 `ontology`、黄金记录 `golden`）；本体按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/{index.json,{mdm_id}.json}`、`counter/{slug}_seq.txt`）。
+  - 读面公开免鉴权：`GET /ontology`、`GET /ontology/{slug}`、`GET /golden/{slug}`、`GET /golden/{slug}/{mdm_id}`、`GET /golden/{slug}/index`、`GET /mapping/{source_sys}/{source_id}`、`GET /quarantine`、`GET /quarantine/{name}`、`GET /healthz`、`GET /version`、`GET /me`、`GET /categories`、`GET /categories/{name}`；写口两条，均需身份云 Bearer：`POST /golden/{slug}`（按该实体本体同步校验处理）与 `PUT /ontology/{slug}`（整份替换该份本体，校验请求体 slug 与路径一致）。
+  - 本体固定子集含 `slug`、`entity`、`id_prefix`、`identity`、`attributes`、约束语法白名单与 `list` 属性类型（两类通用约束：`<属性> 不可为空`、`<enum属性>=<取值> 时 <属性> 必填`）；`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`。
+  - 子命令 `process <slug>` 与 `rebuild-index <slug>`；CLI 侧配套命令 `ontology validate` / `ontology list` / `ontology get` / `ontology update`、`golden validate` / `golden create`、`whoami`、`paradigm`（`within` / `between`）与 `property calibrate`。
+
+### Changed
+
+- `internal/version` = `0.1.0`。接口形状自此冻结，0.1.1 起只收非阻塞缺陷。
+
 ## [provider/v0.1.0-rc.1] - 2026-12-24
 
 ### Changed

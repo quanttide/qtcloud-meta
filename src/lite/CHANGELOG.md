@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [lite/v0.1.0] - 2026-12-24
+
+### 变更
+
+- 正式版：网页版只读站（`lite.meta.cloud.quanttide.com`）接入标准 API 网关，页面从 `GET /qtcloud-meta/categories` 读标准范畴（两个九宫格 18 格 + Context、Archive），带加载态、错误态（可重试）与空数据态；数据面的本体与黄金记录读面（`/ontology`、`/golden/{slug}`）已随接口冻结就绪，站点侧当前只消费范畴
+- 接口形状自此冻结：黄金记录与本体路径按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/*`），核心本体为三份——范畴（`category`）、本体（`ontology`）、黄金记录（`golden`）；此后只接受缺陷修复与文档改动
+- `package.json` 版本 `0.1.0-rc.1` → `0.1.0`
+
 ## [lite/v0.1.0-rc.1] - 2026-12-24
 
 ### 变更

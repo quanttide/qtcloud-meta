@@ -1,12 +1,22 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-rc.1`，接口形状已冻结。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按实体 slug 分片的多本体主数据 MVP（范畴、本体、黄金记录三份本体；子命令 `process <slug>` / `rebuild-index <slug>`），以及 REST 风格主数据读写口（读面公开：`/ontology`（列举）、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden/{slug}` 同步校验处理、`PUT /ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+当前版本 `0.1.0`，接口形状已冻结。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按实体 slug 分片的多本体主数据 MVP（范畴、本体、黄金记录三份本体；子命令 `process <slug>` / `rebuild-index <slug>`），以及 REST 风格主数据读写口（读面公开：`/ontology`（列举）、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden/{slug}` 同步校验处理、`PUT /ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
 
-## 本版：`provider/v0.1.0-rc.1`（接口形状冻结）
+## 本版：`provider/v0.1.0`（正式版，已发）
+
+- [x] 正式版发布：`internal/version` = `0.1.0`，CHANGELOG 新增 `provider/v0.1.0`（与 tag `provider/v0.1.0` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
+- [x] 交付能力复核：三份核心本体（范畴、本体、黄金记录）、本体按实体 slug 分片、读面公开与两条写口（`POST /golden/{slug}`、`PUT /ontology/{slug}`，均需身份云 Bearer）、约束语法白名单与 `list` 类型、`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`、子命令 `process` / `rebuild-index`
+- [x] 文档状态标注同步：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、`docs/dev-guide/index.md`、`docs/index.md`、`docs/user-guide/index.md`、README 当前版本改为 `0.1.0`；接口形状自此冻结，0.1.1 起只收非阻塞缺陷
+
+## 已完成（`provider/v0.1.0-rc.1`：接口形状冻结）
 
 - [x] 接口形状冻结：接口路径、字段、错误码全部冻结——本体按实体 slug 分片，写口 `POST /golden/{slug}` 与 `PUT /ontology/{slug}`（均需 Bearer），本体子集含 `slug` / `id_prefix` / `list` / 两类通用约束语法，`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`；此后只接受缺陷修复与文档改动
 - [x] 版本与文档：`internal/version` = `0.1.0-rc.1`，CHANGELOG 新增 `provider/v0.1.0-rc.1`（与 tag `provider/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 状态标注同步
-- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
+- [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
+
+## 下一版：`0.1.1`（只收非阻塞缺陷）
+
+- 只收非阻塞缺陷（文案、样式、内部命名、注释）；接口路径、字段、错误码不变，0.1.1 起不做接口变更。
 
 ## 已完成（beta 段收尾：`0.1.0-beta.6`，自举多本体 + 按 slug 分片）
 

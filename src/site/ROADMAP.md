@@ -1,10 +1,17 @@
 # ROADMAP — qtcloud-meta site
 
-当前版本 `site/v0.1.0-rc.1`（已上线 `https://meta.cloud.quanttide.com`）：介绍页骨架、首屏、痛点、能力卡、三层结构、现状与安装用法块。`alpha.3` 把主题改为形式化智能并把端位表 lite 的提法改到现状（网页版只读展示，数据读 `/categories` 接口，外链指向 `lite.meta.cloud.quanttide.com`）；`beta.1` 起随整仓进入 beta；`rc.1` 起接口形状冻结，版本线与其余四个端位同号，页面本身自 `alpha.3` 起无改动。
+当前版本 `site/v0.1.0`（正式版，已上线 `https://meta.cloud.quanttide.com`）：介绍页骨架、首屏、痛点、能力卡、三层结构、现状与安装用法块。`alpha.3` 把主题改为形式化智能并把端位表 lite 的提法改到现状（网页版只读展示，数据读 `/categories` 接口，外链指向 `lite.meta.cloud.quanttide.com`）；`beta.1` 起随整仓进入 beta；`rc.1` 起接口形状冻结，版本线与其余四个端位同号，页面本身自 `alpha.3` 起无改动；`0.1.0` 为正式版。
 
 版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增（`alpha.N` → `beta.N` → `rc.N`），不跳 minor、不为了「有新功能」升版；只有站点语义与既有 URL/结构不兼容时才升 minor。
 
-## 本版：`site/v0.1.0-rc.1`（接口形状冻结，版本收口）
+## 本版：`site/v0.1.0`（正式版）
+
+- 正式版交付：介绍站主主题为形式化智能，定位为事实准入层（投递成功≠事实成立，进隔离区就是没过关）；现状与端位块按实况列出。
+- 接口形状冻结：黄金记录与本体路径按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/*`），核心本体为三份——范畴（`category`）、本体（`ontology`）、黄金记录（`golden`）；此后只接受缺陷修复与文档改动。
+- 本版无页面改动，线上构建与 `0.1.0-rc.1` 一致；版本线与其余四个端位同号。
+- [x] `npm run build`、`npm run lint`、`npm test` 三绿；CHANGELOG 新增 `site/v0.1.0` 小节，`package.json` 同号。
+
+## 已完成：`site/v0.1.0-rc.1`（接口形状冻结，版本收口）
 
 - 接口形状冻结：黄金记录与本体路径按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/*`），核心本体为三份——范畴（`category`）、本体（`ontology`）、黄金记录（`golden`）。
 - 站点不新增功能，只跟冻结后的接口与文档口径对齐；本版无页面改动，线上构建与 `beta.1` 一致；版本线与其余四个端位同号。
@@ -18,7 +25,7 @@
 
 - [x] 首屏、痛点、能力卡、三层、现状与端位表整份重写为形式化智能口径；现状块按实况重列（已上线 / 草案未实现分开标）；`<title>` 与 description 同步。
 
-## 之后：`site/v0.1.0-rc.2`
+## 之后：`site/v0.1.1`
 
 - 接入 provider 的真实读面（若届时 `/categories` 或主数据读面需要展示）：仍只做静态构建期注入，不在页面运行时请求接口。
 - 未定：是否加文档入口页，等文档站（docs）上线后定。

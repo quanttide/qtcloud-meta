@@ -29,7 +29,7 @@
 - [x] 只改缺陷与文档；接口路径、字段、错误码全部冻结（`provider/v0.1.0-rc.1`、`cli/v0.1.0-rc.1` 起宣布冻结）
 - [x] 各端位 CHANGELOG 收口到 `0.1.0-rc.1`，版本号与 tag 三处同号（provider / cli / site / lite / studio）
 - [x] 平台仓应用表的版本列同步（`cli/v0.1.0-rc.1`）
-- [ ] 观察期无阻塞缺陷
+- [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
 
 **阻塞缺陷的口径（这四条任一即阻塞，出现就修，修完重新起算）**：
 
@@ -48,6 +48,6 @@
 
 ## 正式版 `0.1.0`
 
-- [ ] 四个端位各打正式 tag：`provider/v0.1.0`、`site/v0.1.0`、`cli/v0.1.0`、`lite/v0.1.0`（studio 只打 tag，上线归 `0.1.1`）
+- [x] 四个端位正式 tag：`provider/v0.1.0`、`site/v0.1.0`、`cli/v0.1.0`、`lite/v0.1.0`（provider / site / cli / lite 已打，studio 只打 tag）
 - [ ] 线上回读三处：`/version` 与 tag 同号、站点 200、网关端点通
 - [ ] 平台仓应用表与根 CHANGELOG 收口

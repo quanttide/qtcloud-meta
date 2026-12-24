@@ -1,14 +1,24 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.0-rc.1`，接口形状已冻结：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.0`，接口形状已冻结：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、本体读取 `ontology list` / `ontology get`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.0-rc.1`（接口形状冻结）
+## 本版：`cli/v0.1.0`（正式版，已发）
+
+- [x] 正式版发布：`Cargo.toml` / `Cargo.lock` → `0.1.0`，CHANGELOG 新增 `## [0.1.0] - 2026-12-24`（与 tag `cli/v0.1.0` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
+- [x] 交付能力复核：`ontology validate` / `ontology list` / `ontology get` / `ontology update`、`golden validate` / `golden create`、`whoami`、`paradigm`（`within` / `between`）、`property calibrate`；对应 provider 契约（三份核心本体、按实体 slug 分片、读面公开与两条写口、约束语法白名单与 `list` 类型、`^MDM-[A-Z]{1,2}-\d{6}$`）
+- [x] 文档状态标注同步：`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 当前版本改为 `0.1.0`；接口形状自此冻结，0.1.1 起只收非阻塞缺陷
+
+## 已完成（`cli/v0.1.0-rc.1`：接口形状冻结）
 
 - [x] 接口形状冻结：子命令名、参数与报告字段全部冻结——本体按实体 slug 分片，写口 `POST /golden/{slug}` 与 `PUT /ontology/{slug}`，本体子集含 `slug` / `id_prefix` / `list` / 两类通用约束语法，`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`；此后只接受缺陷修复与文档改动
 - [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.0-rc.1`，CHANGELOG 新增 `## [0.1.0-rc.1] - 2026-12-24`（与 tag `cli/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 状态标注同步；`validate-version.sh` / `validate-changelog.sh` 均过
-- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
+- [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
+
+## 下一版：`0.1.1`（只收非阻塞缺陷）
+
+- 只收非阻塞缺陷（文案、样式、内部命名、注释）；子命令名、参数与报告字段不变。
 
 ## 已完成（beta 段收尾：`cli/v0.1.0-beta.6`，自举三份本体与通用约束）
 
