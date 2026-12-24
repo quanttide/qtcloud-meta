@@ -3,19 +3,19 @@
 三条命令纯本地计算：只读本地 YAML 表（或内置快照）与命令行给的文件，不请求服务端、不联网、不调 LLM、不要令牌。报告只出事实，判断由人做。
 
 ```bash
-qtcloud-meta paradigm within <范式>           [--format md|json] [--out <路径>] [--strict]
-qtcloud-meta paradigm between <源范式> <目标范式> [--format md|json] [--out <路径>]
-qtcloud-meta property calibrate <YAML文件...>  [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta paradigm within <范式>           [--format md|json] [--out <路径>] [--strict] [--examples-dir <目录>]
+qtcloud-meta paradigm between <源范式> <目标范式> [--format md|json] [--out <路径>] [--examples-dir <目录>]
+qtcloud-meta property calibrate <YAML文件...>  [--format md|json] [--out <路径>] [--strict] [--examples-dir <目录>]
 ```
 
 ## 表从哪来（装载规则）
 
-从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`：
+默认从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`；给了 `--examples-dir <目录>` 就只在指定目录下找（兼容 `<目录>/examples/...` 与 `<目录>/...` 两种写法），不再向上搜索：
 
 - 找到文件就读文件，报告「装载」步写明 `文件 <路径>`；
-- 找不到回落到内置快照，报告写 `内置快照（当前目录向上未找到表目录）`。
+- 找不到回落到内置快照，报告写 `内置快照（当前目录向上未找到表目录）`，`--examples-dir` 下找不到时写「`--examples-dir` 下未找到表目录」并回落。
 
-想让命令读你自己的表：在能向上找到 `examples/paradigm/<id>.yaml`（范式）、`examples/between/<源>--<目标>.yaml`（映射）、`examples/property/standard.yaml`（标准属性）的目录里跑；否则它用内置的。
+想让命令读你自己的表：在能向上找到 `examples/paradigm/<id>.yaml`（范式）、`examples/between/<源>--<目标>.yaml`（映射）、`examples/property/standard.yaml`（标准属性）的目录里跑，或用 `--examples-dir <目录>` 指到表目录；否则它用内置的。
 
 内置范式三个：`qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`。内置映射三对首尾相接成圈：`qtcloud-code-cli--qtcloud-work-cli`、`qtcloud-work-cli--qtcloud-meta-cli-category`、`qtcloud-meta-cli-category--qtcloud-code-cli`。
 
@@ -89,6 +89,7 @@ qtcloud-meta paradigm between qtcloud-code-cli qtcloud-work-cli
 | `--format md|json` | 三条 | 默认 `md`；只认 `md` / `json`，其它值报错退出 1 |
 | `--out <路径>` | 三条 | 报告写入文件、不打 stdout；写失败退出 1 |
 | `--strict` | `within`、`calibrate` | 有失败先输出报告再非零退出；`between` 没有 |
+| `--examples-dir <目录>` | 三条 | 只在指定目录下找表（不向上搜索）；找不到回落内置快照并在报告注明 |
 
 - 不合规 / 失败是报告事实，默认退出码 0；命令错误（文件读不到、解析失败、未注册范式、标准自检不过、未知输出格式）退出码 1。
 - 错误向 stderr 打 `错误：…`。

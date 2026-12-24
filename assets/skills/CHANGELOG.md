@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [skills/v0.1.0-alpha.2] - 2026-12-24
+
+口径对齐 CLI `0.1.1-rc.1`（rc 段）：技能从 alpha.1 的 beta.1 口径刷新到 rc.1，补上 beta.1 新增命令与约束。
+
+### Added
+
+- `SKILL.md`：`--version`；主流程 A 加 `ontology update <文件> --dry-run` 预演并说明提交前本地完整校验；主流程 B 加 `golden validate --pending --domain --entity` 本地预检，以及 `golden get` / `golden list` / `golden index` / `mapping get` / `quarantine list/get` 回读与隔离区查看
+- `references/golden.md`：待判数据标为 `golden validate --pending` 与 `golden create` 两种用途；新增只读回读一节（六条命令的参数、字符集与 404 处置）；`golden validate` 本体来源三选一与 `--pending` 模式说明；提醒缺省本体只适用于 `meta/category`
+- `references/ontology.md`：`ontology update` 改为本地完整校验后整份替换，补 `--dry-run` 输出与不取令牌口径；`list` 属性不得带 `values` / `pattern`
+- `references/analysis.md`：三条分析命令补 `--examples-dir <目录>`（只在指定目录下找表、不向上搜索，找不到回落内置快照并注明）
+- `references/troubleshooting.md`：本地错误补 `--dry-run`、本地校验不合规、`--domain/--entity` 成对、`--limit`、`mdm_id`、`mapping get` 字符集、`quarantine get` 名字校验；读命令免令牌；422 指向 `quarantine list/get`
+
+### Changed
+
+- `SKILL.md`、`assets/skills/README.md` 状态口径：CLI `0.1.1`（当前 `0.1.1-rc.1`）；技能版本 `skills/v0.1.0-alpha.2`
+- 边界不变：只做用户功能，只走 `qtcloud-meta` CLI，不包含开发者/维护者面
+
 ## [skills/v0.1.0-alpha.1] - 2026-12-24
 
 首版：`qtcloud-meta` 命令行配套用户技能。

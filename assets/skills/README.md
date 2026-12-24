@@ -1,12 +1,12 @@
 # 用户技能（assets/skills）
 
-`qtcloud-meta` 的配套 agent 技能，只覆盖命令行用户面。当前版本 `skills/v0.1.0-alpha.1`，变更见同目录 [`CHANGELOG.md`](CHANGELOG.md)。
+`qtcloud-meta` 的配套 agent 技能，只覆盖命令行用户面。当前版本 `skills/v0.1.0-alpha.2`，变更见同目录 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 技能
 
 | 技能 | 对应端位 | 管什么 |
 |---|---|---|
-| [`qtcloud-meta/`](qtcloud-meta/SKILL.md) | cli（命令 `qtcloud-meta`） | 查域与本体、校验/写入本体、校验/提交黄金记录、范式内/范式间/属性校准报告、账号查询 |
+| [`qtcloud-meta/`](qtcloud-meta/SKILL.md) | cli（命令 `qtcloud-meta`） | 查域与本体、校验/写入本体（含 `--dry-run`）、校待判数据与提交黄金记录、回读黄金记录/映射/隔离区、范式内/范式间/属性校准报告、账号与版本查询 |
 
 每个技能由 `SKILL.md`（口径与流程）和 `references/`（按需加载的细则）组成；agent 先读 `SKILL.md`，需要细节再看 `references/`。
 
@@ -35,5 +35,5 @@
 ## 版本与发布
 
 - 技能按 `skills/v*` 打标签，版本小节记在本目录 `CHANGELOG.md`，标题带 `skills/` 前缀、与标签同号。
-- 技能口径跟随 CLI 当前版本（本版按 `0.1.1-beta.1` 的领域隔离写：`meta` / `pay` 两域、`--domain`、`domain + slug` 定位本体）。CLI 命令面或字段变了，同轮更新技能并记 CHANGELOG。
+- 技能口径跟随 CLI 当前版本（本版按 `0.1.1-rc.1` 写：领域隔离 `meta` / `pay` 两域、`--domain`、`domain + slug` 定位本体；`golden validate --pending` 待判校验与 `--domain/--entity` 取服务端本体；`golden list/get/index`、`mapping get`、`quarantine list/get` 只读回读；`ontology update` 本地完整校验与 `--dry-run`；`--version`；`--examples-dir`）。CLI 命令面或字段变了，同轮更新技能并记 CHANGELOG。
 - 技能正文只留判断与流程；细则、错误表、字段规则放 `references/`，避免单文件过长。
