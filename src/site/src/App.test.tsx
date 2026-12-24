@@ -40,16 +40,16 @@ describe('量潮元云产品站', () => {
     })
   })
 
-  it('现状照实标：已上线与草案分开写', () => {
+  it('现状照实标：两域与五端位分开写', () => {
     renderPage()
 
     statuses.forEach((item) => {
       expect(screen.getByRole('heading', { name: item.title })).toBeInTheDocument()
     })
-    expect(screen.getByText('草案，尚未实现')).toBeInTheDocument()
     expect(screen.getAllByText('已上线').length).toBeGreaterThan(0)
-    expect(screen.getByText('设计定稿，未开工')).toBeInTheDocument()
-    expect(screen.getByText('已实现并发布')).toBeInTheDocument()
+    expect(screen.getAllByText('已实现并发布').length).toBeGreaterThan(0)
+    expect(screen.getByText('已建成，未上线')).toBeInTheDocument()
+    expect(screen.queryByText('草案，尚未实现')).not.toBeInTheDocument()
   })
 
   it('端位三件都在：cli / lite / studio', () => {

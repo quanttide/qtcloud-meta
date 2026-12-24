@@ -3,7 +3,7 @@
  * 所有事实取自本仓与本域文档，改动前先改文档：
  * - docs/index.md（现行方案：主数据与配套本体）
  * - docs/user-guide/index.md（事实基础视角：可信、读取、边界）
- * - docs/dev-guide/provider.md、docs/api-references/provider.md（主数据与本体整合规格｜草案）
+ * - docs/dev-guide/provider.md、docs/api-references/provider.md（主数据与本体整合规格｜已实现 0.1.1-alpha.1）
  * - src/cli/README.md、src/cli/docs/index.md（命令与用法）
  * - src/lite/README.md、docs/api-references/lite.md（网页版只读展示）
  * - 主题语句出处：quanttide-meta 案例集 docs/essay/metaphysics/index.md 结论一节
@@ -78,6 +78,12 @@ export const capabilities: Capability[] = [
     source: 'src/cli/docs/index.md',
   },
   {
+    tag: '域 · 多朵云并行',
+    title: '一个域一套口径，slug 只在域内唯一',
+    note: '0.1.1 起，对象键与接口路径的首段是域（domain）——同一套准入层承接多朵云：元云自己 meta、支付云 pay；同名 slug 在不同域互不相撞。',
+    source: 'docs/dev-guide/provider.md 第 3 节',
+  },
+  {
     tag: '报告 · 已上线',
     title: '命令行出三份报告',
     note: '范式内查本体立不立得住，范式间查两边说法翻不翻得通，属性校准查字段写没写对——都只读本地表、只出报告。',
@@ -100,12 +106,12 @@ export const tiers: Tier[] = [
   {
     level: 'L2',
     name: '配套本体',
-    note: '定义事实按什么语义成立——实体概念、识别规则、属性约束；本期只解析固定客户本体子集，本体文件人工维护、处理函数只读。',
+    note: '定义事实按什么语义成立——实体概念、识别规则、属性约束；本体按 domain + slug 定位（0.1.1 起领域隔离），本体文件人工维护、处理函数只读。',
   },
   {
     level: 'L1',
     name: '主数据层',
-    note: '存权威事实：黄金记录、源 ID 映射、倒排索引、计数器与投递区、隔离区，全部是对象存储里的对象——文件即存储，不引入数据库与查询接口。',
+    note: '存权威事实：黄金记录、源 ID 映射、倒排索引、计数器与投递区、隔离区，全部是对象存储里的对象——按域分键（0.1.1 起），文件即存储，不引入数据库与查询接口。',
   },
 ]
 
@@ -120,26 +126,26 @@ export const statuses: StatusItem[] = [
   {
     state: 'done',
     label: '已上线',
-    title: '服务端骨架与标准范畴读面',
-    note: 'provider 已发布 0.1.0-alpha.3：/healthz、/version、/me（身份回查），以及标准范畴只读端点 /categories 与 /categories/{name}，经 https://api.quanttide.com/qtcloud-meta 暴露。',
+    title: '服务端与领域隔离的读写面',
+    note: 'provider 0.1.1-alpha.1：领域（domain）隔离，对象键与接口路径首段是域——已入 meta（元云自己）与 pay（支付云）两域；读面公开 GET /domains 与 /domains/{domain}/…，写面两条要身份云令牌；标准范畴 /categories 是元云元数据，不属任何域。',
   },
   {
     state: 'done',
     label: '已实现并发布',
     title: '命令行与网页版只读站',
-    note: '命令行三条报告发到 crates.io 0.1.0-alpha.4；lite 已是网页版只读站 https://lite.meta.cloud.quanttide.com，数据从 /categories 接口读。',
+    note: '命令行 0.1.1-alpha.1：本体校验/读写、黄金记录校验/提交（按 --domain 与 --entity 定路径）、账号查询与三条分析命令；lite 是网页版只读站 https://lite.meta.cloud.quanttide.com，数据从 /categories 接口读（元云元数据、不属域）。',
   },
   {
-    state: 'plan',
-    label: '草案，尚未实现',
-    title: '主数据 + 配套本体 MVP',
-    note: '单一主数据域（客户）：ontology/customer.yaml、golden、mapping、counter、inbox、quarantine 全部落对象存储；单消费者串行、幂等可重试，异常进隔离区等人工处理。',
+    state: 'done',
+    label: '已实现并发布',
+    title: '主数据 + 配套本体（两域）',
+    note: 'meta 域三份核心本体（范畴、本体、黄金记录）+ 20 条范畴记录；pay 域九份本体 + 38 条术语 + 3 条商品记录；全部落对象存储，按 {domain}/… 布局，单消费者串行、幂等可重试，异常进隔离区等人工处理。',
   },
   {
-    state: 'design',
-    label: '设计定稿，未开工',
+    state: 'done',
+    label: '已建成，未上线',
     title: '只读工作台 studio',
-    note: '三页只读观测面：概览、实例、本体——都基于文件级读面，不新增服务端接口，不做写操作。',
+    note: '三页只读观测面：概览、实例、本体，按域选择（meta / pay）读 {domain}/… 对象键；不做写操作，构建产物尚未上线。',
   },
 ]
 
@@ -156,7 +162,7 @@ export const surfaces: Surface[] = [
     name: 'cli',
     kind: '命令行 · Rust',
     state: '已实现',
-    note: '形式化智能的执行面：三条命令出三份报告——范式内、范式间、属性校准。只读表、只出报告。',
+    note: '形式化智能的执行面：三条分析命令出三份报告，另有本体校验/读写、黄金记录校验/提交与账号查询；写命令按 --domain 指定域。只读表、只出报告。',
     href: 'https://github.com/quanttide/qtcloud-meta/tree/main/src/cli',
   },
   {
@@ -168,9 +174,9 @@ export const surfaces: Surface[] = [
   },
   {
     name: 'studio',
-    kind: '工作台 · Flutter 桌面 + Web',
-    state: '规划中',
-    note: '只读观测面三页：概览、实例、本体；写操作一律回投递与处理流程，工作台不做操作台。',
+    kind: '工作台 · Flutter Web',
+    state: '已建成',
+    note: '只读观测面三页：概览、实例、本体；按域选择（meta / pay）读对应域的黄金记录与本体，不做写操作；构建产物未上线。',
     href: 'https://github.com/quanttide/qtcloud-meta/tree/main/src/studio',
   },
 ]
