@@ -20,6 +20,7 @@ qtcloud-meta 是量潮元云的应用仓，五个端位并列在 `src/` 下。�
 
 - 每个端位一份 CHANGELOG，版本小节与标签同号；发版前把 `[Unreleased]` 收口成 `## [<端位>/v<版本>] - <日期>`，顶部留空的 `[Unreleased]`。
 - 发版是验收之后的独立一步：代码验收完 → 流水线在 main 上 → 再打标签。
+- GitHub Actions 对一次 `git push` 超过 3 个标签不触发 workflow；同轮多端位标签（如五个 `v0.1.1-rc.1`）要逐个或分次 push，推完逐个看流水线是否起。
 - provider 的 `internal/version/version.go`、CHANGELOG 小节、标签三处必须逐字一致（`deploy-provider.yml` 的 version-gate 会卡）。
 - 配套技能（`assets/skills/`）按 `skills/v*` 打标签；版本小节记在 `assets/skills/CHANGELOG.md`，带 `skills/` 前缀、与标签同号；技能只覆盖命令行用户面，口径跟 CLI 当前版本走。
 

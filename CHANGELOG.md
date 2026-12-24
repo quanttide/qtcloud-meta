@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 说明
+
+- 文档补充：多端位同号标签需逐个或分次 push（一次 push 超过 3 个标签 GitHub Actions 不触发 workflow，记入 `CONTRIBUTING.md` 与 `docs/dev-guide/cli.md`）；`0.1.1-rc.1` 发布验证回读记录补入 `TODO.md` 与 provider / cli 端位 `ROADMAP.md`
+
 ## [0.1.0] - 2026-12-24
 
 首个正式版。五个端位同批收口（`provider`、`cli`、`site`、`lite`、`studio` 均为 `0.1.0`），接口形状自此冻结。

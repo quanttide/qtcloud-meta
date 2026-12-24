@@ -8,6 +8,7 @@
 
 - [x] 接口形状冻结：命令面、子命令参数与报告字段自 rc.1 起冻结（含 beta.1 新增 `--version`、`golden validate --pending/--domain/--entity`、只读命令 `golden list/get/index` / `mapping get` / `quarantine list/get`、`--examples-dir`、`ontology update --dry-run`）；此后只收缺陷与文档
 - [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.1-rc.1`；CHANGELOG 新增 `## [0.1.1-rc.1] - 2026-12-24`；README、开发指南、接口参考、总览与用户指南状态标注同步
+- [x] 发布验证：`cli/v0.1.1-rc.1` 推 tag 后 `release-cli` 流水线绿、crates.io `0.1.1-rc.1` 存在、GitHub Release（prerelease）含 linux/windows 两平台资产
 - [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
 
 ## 已完成（`cli/v0.1.1-beta.1`：领域隔离，beta 段补齐缺陷）

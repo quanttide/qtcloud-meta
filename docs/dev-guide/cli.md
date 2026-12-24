@@ -225,6 +225,7 @@ cargo run --example paradigm_between
   5. `publish-crate`：发 crates.io（包名 `qtcloud-meta-cli`）；先查该版本是否已存在，已存在则跳过，否则 `cargo publish --locked`。
 · 发版前对齐三样：`Cargo.toml` 的 `version` 与 tag 一致、`CHANGELOG.md` 有对应条目、工作区干净。
 · crates.io 安装口径：`cargo install qtcloud-meta-cli`，装完得到 `qtcloud-meta` 命令。
+· 一次 `git push` 超过 3 个标签时 GitHub Actions 不触发 workflow（多端位同号标签要逐个或分次 push），见 `CONTRIBUTING.md`。
 
 —
 

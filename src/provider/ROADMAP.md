@@ -27,6 +27,7 @@
 
 - [x] 接口形状冻结：域路径、字段、错误码自 rc.1 起冻结；接口与 beta.1 一致、无新接口；beta.1 的 `list` 属性拒 `pattern` 与共享一致性夹具收口
 - [x] 版本与文档：`internal/version` = `0.1.1-rc.1`；CHANGELOG 新增 `provider/v0.1.1-rc.1`；README、开发指南、接口参考、总览与用户指南状态标注同步
+- [x] 发布验证：`provider/v0.1.1-rc.1` 部署成功，线上 `/version` 同号、`/domains` 两域与网关 `golden?limit=2` 回读通过
 - [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
 
 ## 已完成（`provider/v0.1.1-beta.1`：领域隔离，beta 段补齐缺陷）
