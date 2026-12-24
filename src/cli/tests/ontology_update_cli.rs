@@ -125,8 +125,7 @@ fn run_cli(base_url: &str, creds_path: &Path, args: &[&str]) -> Output {
     command.output().expect("应能启动 qtcloud-meta")
 }
 
-const ONTOLOGY: &str =
-    "slug: category\nentity: 范畴\nidentity:\n  by: name\n  on_conflict: quarantine\n";
+const ONTOLOGY: &str = "domain: meta\nslug: category\nentity: 范畴\nidentity:\n  by: name\n  on_conflict: quarantine\n";
 
 #[test]
 fn 带令牌put本体原文并打印object() {
@@ -152,8 +151,10 @@ fn 带令牌put本体原文并打印object() {
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
     assert!(
-        request.head.starts_with("PUT /ontology/category "),
-        "应请求 PUT /ontology/category：{}",
+        request
+            .head
+            .starts_with("PUT /domains/meta/ontology/category "),
+        "应请求 PUT /domains/meta/ontology/category：{}",
         request.head
     );
     let lower = request.head.to_ascii_lowercase();
@@ -178,7 +179,7 @@ fn 四百错误体打印并退出非零() {
     )]);
     let dir = temp_dir("400");
     let file = dir.join("bad.yaml");
-    std::fs::write(&file, "slug: category\nentity: 产品\n").expect("应能写本体文件");
+    std::fs::write(&file, "domain: meta\nslug: category\nentity: 产品\n").expect("应能写本体文件");
     let creds = write_creds(&base, "qtpat_test_123");
 
     let output = run_cli(
@@ -319,7 +320,9 @@ fn 基址环境变量生效拼出gw路径() {
     assert_eq!(output.status.code(), Some(0), "成功应退出 0");
     assert_eq!(requests.len(), 1);
     assert!(
-        requests[0].head.starts_with("PUT /gw/ontology/category "),
+        requests[0]
+            .head
+            .starts_with("PUT /gw/domains/meta/ontology/category "),
         "基址环境变量应生效并拼出 /ontology：{}",
         requests[0].head
     );
@@ -330,7 +333,7 @@ fn 文件内缺少slug本地报错不发请求() {
     let creds = write_creds("http://127.0.0.1:1", "qtpat_test_123");
     let dir = temp_dir("noslug");
     let file = dir.join("noslug.yaml");
-    std::fs::write(&file, "entity: 范畴\n").expect("应能写本体文件");
+    std::fs::write(&file, "domain: meta\nentity: 范畴\n").expect("应能写本体文件");
 
     let output = run_cli(
         "http://127.0.0.1:1",
@@ -344,4 +347,91 @@ fn 文件内缺少slug本地报错不发请求() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("缺少 slug"), "{stderr}");
     assert!(!stderr.contains("请求失败"), "{stderr}");
+}
+
+#[test]
+fn 文件内缺少domain本地报错不发请求() {
+    let creds = write_creds("http://127.0.0.1:1", "qtpat_test_123");
+    let dir = temp_dir("nodomain");
+    let file = dir.join("nodomain.yaml");
+    std::fs::write(&file, "slug: category\nentity: 范畴\n").expect("应能写本体文件");
+
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &creds,
+        &["ontology", "update", file.to_str().expect("UTF-8")],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_file(&creds);
+
+    assert_eq!(output.status.code(), Some(1), "缺 domain 应退出 1");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("缺少 domain"), "{stderr}");
+    assert!(!stderr.contains("请求失败"), "{stderr}");
+}
+
+#[test]
+fn domain参数与文件不一致本地报错不发请求() {
+    let creds = write_creds("http://127.0.0.1:1", "qtpat_test_123");
+    let dir = temp_dir("mismatch");
+    let file = dir.join("category.yaml");
+    std::fs::write(&file, ONTOLOGY).expect("应能写本体文件");
+
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &creds,
+        &[
+            "ontology",
+            "update",
+            file.to_str().expect("UTF-8"),
+            "--domain",
+            "pay",
+        ],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_file(&creds);
+
+    assert_eq!(output.status.code(), Some(1), "domain 不一致应退出 1");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("不一致"), "{stderr}");
+    assert!(stderr.contains("pay"), "{stderr}");
+    assert!(stderr.contains("meta"), "{stderr}");
+    assert!(!stderr.contains("请求失败"), "{stderr}");
+}
+
+#[test]
+fn domain参数与文件一致照常写入() {
+    let (base, server) = spawn_server(vec![(
+        200,
+        r#"{"object":"meta/ontology/category.yaml"}"#.to_string(),
+    )]);
+    let dir = temp_dir("same");
+    let file = dir.join("category.yaml");
+    std::fs::write(&file, ONTOLOGY).expect("应能写本体文件");
+    let creds = write_creds(&base, "qtpat_test_123");
+
+    let output = run_cli(
+        &base,
+        &creds,
+        &[
+            "ontology",
+            "update",
+            file.to_str().expect("UTF-8"),
+            "--domain",
+            "meta",
+        ],
+    );
+    let requests = server.join().expect("假网关线程应正常结束");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_file(&creds);
+
+    assert_eq!(output.status.code(), Some(0), "成功应退出 0");
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .head
+            .starts_with("PUT /domains/meta/ontology/category "),
+        "应请求 PUT /domains/meta/ontology/category：{}",
+        requests[0].head
+    );
 }

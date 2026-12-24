@@ -1044,7 +1044,8 @@ mod tests {
     /// list 属性：记录里必须是字符串数组，元素非空。
     #[test]
     fn list属性按字符串数组校验() {
-        let text = r#"slug: tagtest
+        let text = r#"domain: meta
+slug: tagtest
 id_prefix: MDM-T-
 entity: 标签
 identity:

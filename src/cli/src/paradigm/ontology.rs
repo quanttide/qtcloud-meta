@@ -1,7 +1,8 @@
 //! 本体校验：按 `docs/dev-guide/provider.md` 第 4 节的本体子集规则逐项核。
 //!
 //! 一条命令收一份或多份本体 YAML（`ontology/category.yaml` 口径），判据正本是
-//! provider 规格第 4 节：顶层 slug 与 id_prefix 按格式声明，实体名必填非空
+//! provider 规格第 4 节：顶层 domain、slug 与 id_prefix 按格式声明（domain 与 slug
+//! 一起唯一定位一份本体，slug 只在域内唯一），实体名必填非空
 //! （不再硬编码），识别字段必须是 required + unique 的属性，`on_conflict` 只认
 //! `quarantine`，属性只支持 `string` / `enum` / `list` 与 `required` / `unique` /
 //! `pattern` / `values`，约束按通用语法解析（`<属性> 不可为空` 与
@@ -28,12 +29,25 @@ const ALLOWED_TYPES: [&str; 3] = ["string", "enum", "list"];
 static SLUG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9-]*$").expect("slug 正则应能编译"));
 
+/// 域形状：与 slug 同形，`[a-z][a-z0-9-]*`。
+static DOMAIN_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9-]*$").expect("domain 正则应能编译"));
+
+/// 先行的两个域：`meta`（元云自己的范畴、本体、黄金记录）与 `pay`（支付云）。
+pub const KNOWN_DOMAINS: [&str; 2] = ["meta", "pay"];
+
+/// 先行域列表（给缺参数提示用）。
+pub fn known_domains() -> Vec<&'static str> {
+    KNOWN_DOMAINS.to_vec()
+}
+
 /// id_prefix 形状：`MDM-<1–2位大写字母>-`。
 static ID_PREFIX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^MDM-[A-Z]{1,2}-$").expect("id_prefix 正则应能编译"));
 
-/// 内建本体快照：三份自举本体（范畴、本体、黄金记录）。
+/// 内建本体快照：三份自举本体（范畴、本体、黄金记录），都属 `meta` 域。
 pub struct BuiltinOntology {
+    pub domain: &'static str,
     pub slug: &'static str,
     pub file: &'static str,
     pub text: &'static str,
@@ -41,16 +55,19 @@ pub struct BuiltinOntology {
 
 pub const BUILTIN_ONTOLOGIES: [BuiltinOntology; 3] = [
     BuiltinOntology {
+        domain: "meta",
         slug: "category",
         file: "category.yaml",
         text: include_str!("../../examples/ontology/category.yaml"),
     },
     BuiltinOntology {
+        domain: "meta",
         slug: "ontology",
         file: "ontology.yaml",
         text: include_str!("../../examples/ontology/ontology.yaml"),
     },
     BuiltinOntology {
+        domain: "meta",
         slug: "golden",
         file: "golden.yaml",
         text: include_str!("../../examples/ontology/golden.yaml"),
@@ -77,25 +94,40 @@ pub fn is_valid_slug(slug: &str) -> bool {
     SLUG_RE.is_match(slug)
 }
 
+/// domain 是否合法（`[a-z][a-z0-9-]*`）。
+pub fn is_valid_domain(domain: &str) -> bool {
+    DOMAIN_RE.is_match(domain)
+}
+
 /// id_prefix 是否合法（`^MDM-[A-Z]{1,2}-$`）。
 pub fn is_valid_id_prefix(prefix: &str) -> bool {
     ID_PREFIX_RE.is_match(prefix)
 }
 
-/// 从本体 YAML 原文取 slug（`ontology update` 按 slug 路由用）。
-pub fn read_slug(text: &str) -> Result<String, String> {
+/// 从本体 YAML 原文取顶层字符串字段并校格式（`ontology update` 取 domain / slug 用）。
+fn read_top_field(text: &str, key: &str, validate: fn(&str) -> bool) -> Result<String, String> {
     let document: Value = serde_yml::from_str(text).map_err(|e| format!("本体解析失败：{e}"))?;
     let root = document
         .as_mapping()
         .ok_or_else(|| "本体文件应是 YAML 映射".to_string())?;
-    match root.get("slug") {
-        Some(Value::String(slug)) if is_valid_slug(slug) => Ok(slug.clone()),
-        Some(Value::String(slug)) => Err(format!(
-            "slug 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{slug}」"
+    match root.get(key) {
+        Some(Value::String(value)) if validate(value) => Ok(value.clone()),
+        Some(Value::String(value)) => Err(format!(
+            "{key} 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{value}」"
         )),
-        Some(other) => Err(format!("slug 应为字符串，实为{}", kind_of(other))),
-        None => Err("缺少 slug：本体文件顶层需有 slug 字段".to_string()),
+        Some(other) => Err(format!("{key} 应为字符串，实为{}", kind_of(other))),
+        None => Err(format!("缺少 {key}：本体文件顶层需有 {key} 字段")),
     }
+}
+
+/// 从本体 YAML 原文取 slug（`ontology update` 按 slug 路由用）。
+pub fn read_slug(text: &str) -> Result<String, String> {
+    read_top_field(text, "slug", is_valid_slug)
+}
+
+/// 从本体 YAML 原文取 domain（`ontology update` 按域路由用）。
+pub fn read_domain(text: &str) -> Result<String, String> {
+    read_top_field(text, "domain", is_valid_domain)
 }
 
 /// 属性定义允许的键。
@@ -180,6 +212,7 @@ pub struct IdentityInfo {
 pub struct OntologyValidation {
     pub file: String,
     pub valid: bool,
+    pub domain: Option<String>,
     pub slug: Option<String>,
     pub entity: Option<String>,
     pub id_prefix: Option<String>,
@@ -227,6 +260,7 @@ pub fn validate_text(label: &str, text: &str) -> Result<OntologyValidation, Stri
     let mut validation = OntologyValidation {
         file: label.to_string(),
         valid: false,
+        domain: None,
         slug: None,
         entity: None,
         id_prefix: None,
@@ -245,7 +279,17 @@ pub fn validate_text(label: &str, text: &str) -> Result<OntologyValidation, Stri
         return Ok(validation);
     };
 
-    // slug：必填且须匹配 [a-z][a-z0-9-]*。
+    // domain：必填且须匹配 [a-z][a-z0-9-]*；domain 与 slug 一起唯一定位一份本体。
+    validation.domain = check_scalar_field(
+        root,
+        "domain",
+        "domain",
+        "[a-z][a-z0-9-]*",
+        is_valid_domain,
+        &mut validation.violations,
+    );
+
+    // slug：必填且须匹配 [a-z][a-z0-9-]*（只在域内唯一）。
     validation.slug = check_scalar_field(
         root,
         "slug",
@@ -723,7 +767,7 @@ pub fn build_report(validations: Vec<OntologyValidation>) -> Report {
 
     let mut conclusion = vec![
         if failed == 0 {
-            format!("{files} 份本体全部合规：实体、识别字段、属性清单与约束都落在子集内。")
+            format!("{files} 份本体全部合规：域、实体、识别字段、属性清单与约束都落在子集内。")
         } else {
             format!("{files} 份本体：合规 {passed}，不合规 {failed}，不合规项 {violations} 处。")
         },
@@ -756,7 +800,10 @@ pub fn build_report(validations: Vec<OntologyValidation>) -> Report {
             Step {
                 name: "校验".to_string(),
                 status: StepStatus::Done,
-                note: Some("逐项核实体、识别字段、on_conflict、属性子集与通用约束".to_string()),
+                note: Some(
+                    "逐项核 domain、slug、id_prefix、实体、识别字段、on_conflict、属性子集与通用约束"
+                        .to_string(),
+                ),
             },
             Step {
                 name: "结论".to_string(),
@@ -878,6 +925,8 @@ mod tests {
         assert!(validation.valid, "合规模本不该有不合规项");
         assert!(validation.violations.is_empty());
         assert_eq!(validation.entity.as_deref(), Some("范畴"));
+        assert_eq!(validation.domain.as_deref(), Some("meta"));
+        assert_eq!(validation.slug.as_deref(), Some("category"));
         let identity = validation.identity.as_ref().expect("识别规则在");
         assert_eq!(identity.by.as_deref(), Some("name"));
         assert_eq!(identity.on_conflict.as_deref(), Some("quarantine"));
@@ -895,6 +944,7 @@ mod tests {
         assert_eq!(validated.passed, 1);
         assert_eq!(validated.failed, 0);
         let markdown = render_markdown(&report);
+        assert!(markdown.contains("domain：meta"));
         assert!(markdown.contains("实体：范畴"));
         assert!(markdown.contains("识别字段：name"));
         assert!(markdown.contains("属性（6）"));
@@ -1083,6 +1133,59 @@ mod tests {
         assert!(rules(&missing_prefix).contains(&"id_prefix"));
     }
 
+    /// domain 必填且格式匹配 [a-z][a-z0-9-]*；域名与 slug 一起唯一定位本体，slug 只在域内唯一。
+    #[test]
+    fn domain缺失或格式错报出且slug只校格式() {
+        let missing = validate(&SAMPLE.replace("domain: meta\n", ""));
+        let violation = missing
+            .violations
+            .iter()
+            .find(|v| v.rule == "domain")
+            .expect("应报 domain");
+        assert_eq!(violation.field, "domain");
+        assert!(violation.reason.contains("缺失"), "{:?}", violation);
+
+        let bad = validate(&SAMPLE.replace("domain: meta", "domain: Meta"));
+        let violation = bad
+            .violations
+            .iter()
+            .find(|v| v.rule == "domain")
+            .expect("应报 domain");
+        assert!(violation.reason.contains("[a-z][a-z0-9-]*"));
+
+        let not_string = validate(&SAMPLE.replace("domain: meta", "domain: 1"));
+        assert!(rules(&not_string).contains(&"domain"));
+
+        // slug 只校格式、不要求全域唯一：两份不同域的同名 slug 各自合规。
+        let pay = validate(&SAMPLE.replace("domain: meta", "domain: pay"));
+        assert!(pay.valid, "{:?}", pay.violations);
+        assert_eq!(pay.domain.as_deref(), Some("pay"));
+        assert_eq!(pay.slug.as_deref(), Some("category"));
+    }
+
+    /// 读取顶层 domain / slug 供路由用，缺或格式错在本地报错。
+    #[test]
+    fn 读取domain与slug供路由() {
+        let text = "domain: pay\nslug: order\nentity: 订单\n";
+        assert_eq!(read_domain(text).expect("应能读 domain"), "pay");
+        assert_eq!(read_slug(text).expect("应能读 slug"), "order");
+        assert!(
+            read_domain("slug: order\n")
+                .unwrap_err()
+                .contains("缺少 domain")
+        );
+        assert!(
+            read_domain("domain: Pay\n")
+                .unwrap_err()
+                .contains("格式不合法")
+        );
+        assert!(
+            read_slug("domain: meta\n")
+                .unwrap_err()
+                .contains("缺少 slug")
+        );
+    }
+
     /// 报告挂在校验维，JSON 同源。
     #[test]
     fn 报告挂在校验维且json同源() {
@@ -1093,5 +1196,6 @@ mod tests {
         let json = render_json(&report).expect("应能序列化");
         assert!(json.contains("\"validated\""));
         assert!(json.contains("\"valid\": true"));
+        assert!(json.contains("\"domain\": \"meta\""));
     }
 }

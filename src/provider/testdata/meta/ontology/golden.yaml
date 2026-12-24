@@ -1,5 +1,6 @@
 # examples/ontology/golden.yaml —— 元云的核心本体之一：黄金记录
 # 描述权威事实自身的属性：稳定符号锚点、所属实体、来源清单、更新时间。
+domain: meta
 slug: golden
 entity: 黄金记录
 identity: {by: mdm_id, on_conflict: quarantine}

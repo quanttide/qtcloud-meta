@@ -309,6 +309,10 @@ fn render_ontology(report: &Report) -> String {
             };
             out.push_str(&format!("\n### {}：{status}\n", validation.file));
             out.push_str(&format!(
+                "- domain：{}\n",
+                validation.domain.as_deref().unwrap_or("（未解析到）")
+            ));
+            out.push_str(&format!(
                 "- slug：{}\n",
                 validation.slug.as_deref().unwrap_or("（未解析到）")
             ));

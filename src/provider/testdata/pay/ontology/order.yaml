@@ -1,0 +1,11 @@
+# pay 域的订单本体
+domain: pay
+slug: order
+entity: 订单
+identity: {by: order_no, on_conflict: quarantine}
+id_prefix: MDM-PO-
+attributes:
+  order_no: {type: string, required: true, unique: true}
+  amount:   {type: string, required: true}
+constraints:
+  - "amount 不可为空"

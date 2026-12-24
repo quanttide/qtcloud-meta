@@ -16,7 +16,8 @@ import (
 var ErrOntologyNotFound = errors.New("本体文件不存在")
 
 // Layout 是主数据对象的键与前缀，全部来自 internal/config 三段式；
-// 按实体的 ontology slug 分片。
+// 按领域（domain）隔离、域内按实体的 ontology slug 分片。域段拼在配置前缀之前，
+// 不写死任何域名：{domain}/{ontology_prefix}{slug}.yaml 等。
 type Layout struct {
 	OntologyPrefix   string
 	GoldenPrefix     string
@@ -49,26 +50,47 @@ func normalizePrefix(s string) string {
 	return s
 }
 
-// OntologyKey 是某实体本体对象的键：ontology/{slug}.yaml。
-func (l Layout) OntologyKey(slug string) string { return l.OntologyPrefix + slug + ".yaml" }
+// DomainPrefix 是某域的根前缀：{domain}/。
+func (l Layout) DomainPrefix(domain string) string { return domain + "/" }
 
-// GoldenPrefixFor 是某实体黄金记录与前缀目录的对象前缀。
-func (l Layout) GoldenPrefixFor(slug string) string { return l.GoldenPrefix + slug + "/" }
-
-// IndexKey 是某实体倒排索引对象键。
-func (l Layout) IndexKey(slug string) string { return l.GoldenPrefixFor(slug) + "index.json" }
-
-// GoldenKey 是某实体单条黄金记录的对象键。
-func (l Layout) GoldenKey(slug, mdmID string) string {
-	return l.GoldenPrefixFor(slug) + mdmID + ".json"
+// OntologyPrefixFor 是某域本体对象的前缀：{domain}/{ontology_prefix}。
+func (l Layout) OntologyPrefixFor(domain string) string {
+	return l.DomainPrefix(domain) + l.OntologyPrefix
 }
 
-// CounterKey 是某实体 MDM_ID 序号计数器键：counter/{slug}_seq.txt。
-func (l Layout) CounterKey(slug string) string { return l.CounterPrefix + slug + "_seq.txt" }
+// OntologyKey 是某域某实体本体对象的键：{domain}/ontology/{slug}.yaml。
+func (l Layout) OntologyKey(domain, slug string) string {
+	return l.OntologyPrefixFor(domain) + slug + ".yaml"
+}
 
-// MappingKey 是源 ID 映射对象键。
-func (l Layout) MappingKey(sourceSys, sourceID string) string {
-	return l.MappingPrefix + sourceSys + "/" + sourceID + ".json"
+// GoldenPrefixFor 是某域某实体黄金记录与前缀目录的对象前缀：{domain}/golden/{slug}/。
+func (l Layout) GoldenPrefixFor(domain, slug string) string {
+	return l.DomainPrefix(domain) + l.GoldenPrefix + slug + "/"
+}
+
+// IndexKey 是某域某实体倒排索引对象键。
+func (l Layout) IndexKey(domain, slug string) string {
+	return l.GoldenPrefixFor(domain, slug) + "index.json"
+}
+
+// GoldenKey 是某域某实体单条黄金记录的对象键。
+func (l Layout) GoldenKey(domain, slug, mdmID string) string {
+	return l.GoldenPrefixFor(domain, slug) + mdmID + ".json"
+}
+
+// CounterKey 是某域某实体 MDM_ID 序号计数器键：{domain}/counter/{slug}_seq.txt。
+func (l Layout) CounterKey(domain, slug string) string {
+	return l.DomainPrefix(domain) + l.CounterPrefix + slug + "_seq.txt"
+}
+
+// MappingKey 是某域源 ID 映射对象键：{domain}/mapping/{source_sys}/{source_id}.json。
+func (l Layout) MappingKey(domain, sourceSys, sourceID string) string {
+	return l.DomainPrefix(domain) + l.MappingPrefix + sourceSys + "/" + sourceID + ".json"
+}
+
+// QuarantinePrefixFor 是某域隔离区前缀：{domain}/quarantine/。
+func (l Layout) QuarantinePrefixFor(domain string) string {
+	return l.DomainPrefix(domain) + l.QuarantinePrefix
 }
 
 // Source 是黄金记录里的来源条目。

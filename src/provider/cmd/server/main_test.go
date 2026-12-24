@@ -80,7 +80,8 @@ func TestProcessAndRebuildIndexRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.New: %v", err)
 	}
-	ont := `slug: category
+	ont := `domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -95,17 +96,17 @@ constraints:
   - "grid=ungridded 时 role 必填"
   - "label 不可为空"
 `
-	if err := st.Put("ontology/category.yaml", []byte(ont)); err != nil {
+	if err := st.Put("meta/ontology/category.yaml", []byte(ont)); err != nil {
 		t.Fatal(err)
 	}
 	inbox := `{"source_sys":"crm","source_id":"C100","synced_at":"2026-12-24T10:00:00Z","data":{"name":"accounting","label":"财务会计","grid":"statement"}}`
 	if err := st.Put("inbox/a.json", []byte(inbox)); err != nil {
 		t.Fatal(err)
 	}
-	if err := runProcess("category"); err != nil {
+	if err := runProcess("meta", "category"); err != nil {
 		t.Fatalf("runProcess: %v", err)
 	}
-	if _, found, err := st.Get("golden/category/MDM-F-000001.json"); err != nil || !found {
+	if _, found, err := st.Get("meta/golden/category/MDM-F-000001.json"); err != nil || !found {
 		t.Fatalf("黄金记录未生成：found=%v err=%v", found, err)
 	}
 	if _, found, err := st.Get("inbox/a.json"); err != nil || found {
@@ -115,29 +116,123 @@ constraints:
 	if err := st.Put("inbox/a2.json", []byte(inbox)); err != nil {
 		t.Fatal(err)
 	}
-	if err := runProcess("category"); err != nil {
+	if err := runProcess("meta", "category"); err != nil {
 		t.Fatalf("第二次 runProcess: %v", err)
 	}
-	objs, err := st.List("golden/category/")
+	objs, err := st.List("meta/golden/category/")
 	if err != nil {
 		t.Fatal(err)
 	}
 	records := 0
 	for _, o := range objs {
-		if o.Key != "golden/category/index.json" && !hasSuffixSlash(o.Key) {
+		if o.Key != "meta/golden/category/index.json" && !hasSuffixSlash(o.Key) {
 			records++
 		}
 	}
 	if records != 1 {
 		t.Fatalf("重复投递产生重复记录：%v", objs)
 	}
-	if err := runRebuildIndex("category"); err != nil {
+	if err := runRebuildIndex("meta", "category"); err != nil {
 		t.Fatalf("runRebuildIndex: %v", err)
 	}
-	raw, _, _ := st.Get("golden/category/index.json")
+	raw, _, _ := st.Get("meta/golden/category/index.json")
 	if !strings.Contains(string(raw), "accounting") {
 		t.Fatalf("重建索引不含识别字段：%s", raw)
 	}
 }
 
 func hasSuffixSlash(s string) bool { return strings.HasSuffix(s, "/") }
+
+func TestParseMigrateArgs(t *testing.T) {
+	domain, slugs, sources, err := parseMigrateArgs([]string{"--domain", "meta", "--slugs", "category, ontology", "--sources", "crm,erp"})
+	if err != nil {
+		t.Fatalf("parseMigrateArgs: %v", err)
+	}
+	if domain != "meta" || len(slugs) != 2 || slugs[0] != "category" || slugs[1] != "ontology" ||
+		len(sources) != 2 || sources[0] != "crm" || sources[1] != "erp" {
+		t.Fatalf("解析结果 = domain:%q slugs:%v sources:%v", domain, slugs, sources)
+	}
+	if _, _, _, err := parseMigrateArgs([]string{"--slugs", "category"}); err == nil {
+		t.Fatal("缺 --domain 应报错")
+	}
+	if _, _, _, err := parseMigrateArgs([]string{"--domain", "meta"}); err == nil {
+		t.Fatal("缺 --slugs 应报错")
+	}
+	if _, _, _, err := parseMigrateArgs([]string{"--domain", "meta", "--slugs", "category", "extra"}); err == nil {
+		t.Fatal("位置参数应报错")
+	}
+	_, slugs, sources, err = parseMigrateArgs([]string{"--domain", "meta", "--slugs", "category"})
+	if err != nil || len(slugs) != 1 || len(sources) != 0 {
+		t.Fatalf("省略 --sources 应可行：slugs=%v sources=%v err=%v", slugs, sources, err)
+	}
+}
+
+// migrate-domain 子命令走通（file 驱临时目录）：旧根下对象搬进域段并重建索引，幂等。
+func TestMigrateDomainRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CONFIG_PATH", "")
+	t.Setenv("QTCLOUD_META_STORE_DRIVER", "file")
+	t.Setenv("QTCLOUD_META_STORE_PATH", dir)
+	clearMetaPrefixEnv(t)
+
+	st, err := store.New(store.Config{Driver: "file", Path: dir})
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	ont := `domain: meta
+slug: category
+entity: 范畴
+identity:
+  by: name
+  on_conflict: quarantine
+id_prefix: MDM-F-
+attributes:
+  name: {type: string, required: true, unique: true}
+  label: {type: string, required: true}
+constraints:
+  - "label 不可为空"
+`
+	if err := st.Put("ontology/category.yaml", []byte(ont)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Put("golden/category/MDM-F-000001.json", []byte(`{"mdm_id":"MDM-F-000001","name":"accounting","label":"财务会计"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Put("counter/category_seq.txt", []byte("1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runMigrateDomain("meta", []string{"category"}, nil); err != nil {
+		t.Fatalf("runMigrateDomain: %v", err)
+	}
+	for _, key := range []string{"meta/ontology/category.yaml", "meta/golden/category/MDM-F-000001.json", "meta/golden/category/index.json", "meta/counter/category_seq.txt"} {
+		if _, found, err := st.Get(key); err != nil || !found {
+			t.Fatalf("%s 应存在：found=%v err=%v", key, found, err)
+		}
+	}
+	for _, key := range []string{"ontology/category.yaml", "golden/category/MDM-F-000001.json", "counter/category_seq.txt"} {
+		if _, found, _ := st.Get(key); found {
+			t.Fatalf("旧对象 %s 应删除", key)
+		}
+	}
+	raw, _, _ := st.Get("meta/golden/category/index.json")
+	if !strings.Contains(string(raw), "accounting") {
+		t.Fatalf("重建索引不含识别字段：%s", raw)
+	}
+	if err := runMigrateDomain("meta", []string{"category"}, nil); err != nil {
+		t.Fatalf("第二次 runMigrateDomain: %v", err)
+	}
+}
+
+func clearMetaPrefixEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{
+		"QTCLOUD_META_ONTOLOGY_PREFIX",
+		"QTCLOUD_META_GOLDEN_PREFIX",
+		"QTCLOUD_META_MAPPING_PREFIX",
+		"QTCLOUD_META_COUNTER_PREFIX",
+		"QTCLOUD_META_INBOX_PREFIX",
+		"QTCLOUD_META_QUARANTINE_PREFIX",
+	} {
+		t.Setenv(key, "")
+	}
+}

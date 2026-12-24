@@ -36,8 +36,9 @@ type Config struct {
 	CategoriesKey string `json:"categories_key"`
 
 	// 主数据 + 本体 MVP 的前缀（统一走三段式，环境变量前缀 QTCLOUD_META_）；
-	// 对象键按实体的 ontology slug 分片：ontology/{slug}.yaml、golden/{slug}/、
-	// counter/{slug}_seq.txt。
+	// 对象键按领域隔离、域内按实体的 ontology slug 分片，域段拼在配置前缀之前：
+	// {domain}/ontology/{slug}.yaml、{domain}/golden/{slug}/、
+	// {domain}/counter/{slug}_seq.txt（不写死域名）。
 	OntologyPrefix   string `json:"ontology_prefix"`
 	GoldenPrefix     string `json:"golden_prefix"`
 	MappingPrefix    string `json:"mapping_prefix"`

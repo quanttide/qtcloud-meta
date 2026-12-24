@@ -1,10 +1,18 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.0`，接口形状已冻结：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、本体读取 `ontology list` / `ontology get`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.1-alpha.1`（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`；路径全部带域段 `/domains/{domain}/…`）：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、本体读取 `ontology list` / `ontology get`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.0`（正式版，已发）
+## 本版：`cli/v0.1.1-alpha.1`（领域隔离）
+
+- [x] `ontology validate` 校顶层 `domain`：缺 `domain` 或格式不合 `[a-z][a-z0-9-]*` 即不合规；`slug` 退成域内唯一；报告与 JSON 增加 `domain`
+- [x] 三份自举本体与 `examples/ontology/*.yaml` 加上 `domain: meta`（元云自己的域名是 `meta`，支付云是 `pay`）；测试夹具同步
+- [x] 命令面加 `--domain`：`ontology list [--domain]`（不给列全部域 GET `/domains`，给了只列该域 GET `/domains/{domain}/ontology`）；`ontology get <slug> --domain`（必填，GET `/domains/{domain}/ontology/{slug}`）；`ontology update <本体.yaml> [--domain]`（以文件内 domain + slug 定目标路径，`--domain` 与文件不一致本地报错不发请求）；`golden create --entity --domain`（两个都必填，缺任一本地报错并列出可用域/slug，POST `/domains/{domain}/golden/{slug}`）
+- [x] 测试：本机假网关覆盖 `--domain` 新路径、domain 缺失/格式错校验、`--domain` 与文件不一致不发请求、写命令缺 `--domain` 报错；既有测试全部更新后继续绿（共 85 条）
+- [x] 文档与版本：`docs/api-references/cli.md`、`docs/dev-guide/cli.md`、`src/cli/README.md` 路径示例全部带域并写清 `meta` / `pay`；`Cargo.toml` / `Cargo.lock` → `0.1.1-alpha.1`；CHANGELOG 新增 `## [0.1.1-alpha.1] - 2026-12-24`（破坏性：写命令新增必填 `--domain`，路径全变）
+
+## 上版：`cli/v0.1.0`（正式版，已发）
 
 - [x] 正式版发布：`Cargo.toml` / `Cargo.lock` → `0.1.0`，CHANGELOG 新增 `## [0.1.0] - 2026-12-24`（与 tag `cli/v0.1.0` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 交付能力复核：`ontology validate` / `ontology list` / `ontology get` / `ontology update`、`golden validate` / `golden create`、`whoami`、`paradigm`（`within` / `between`）、`property calibrate`；对应 provider 契约（三份核心本体、按实体 slug 分片、读面公开与两条写口、约束语法白名单与 `list` 类型、`^MDM-[A-Z]{1,2}-\d{6}$`）
@@ -16,12 +24,10 @@
 - [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.0-rc.1`，CHANGELOG 新增 `## [0.1.0-rc.1] - 2026-12-24`（与 tag `cli/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 状态标注同步；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
 
-## 下一版：`cli/v0.1.1`（领域隔离）
+## 下一版：`cli/v0.1.1`（领域隔离，beta 段起）
 
-- `ontology validate` 校顶层 `domain`：缺 `domain` 或格式不合 `[a-z][a-z0-9-]*` 即不合规；`slug` 退成域内唯一
-- `ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain <domain>`：写命令（`update`、`create`）必填；`ontology update` 以文件内 `domain` + `slug` 定目标路径，`--domain` 与文件不一致时本地报错
-- `whoami`、`paradigm within/between`、`property calibrate`、`golden validate` 不变
-- 文档与测试同步；版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
+- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
+- 待 provider 域路径落地与两域（`meta`、`pay`）迁移完成后，按仓根 `TODO.md` 的 beta 段同步文档全线并收口
 
 ## 已完成（beta 段收尾：`cli/v0.1.0-beta.6`，自举三份本体与通用约束）
 

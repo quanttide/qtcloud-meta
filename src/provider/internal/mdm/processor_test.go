@@ -10,7 +10,8 @@ import (
 	"github.com/quanttide/qtcloud-meta-provider/internal/store"
 )
 
-const ontologyYAML = `slug: category
+const ontologyYAML = `domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -52,7 +53,7 @@ func newEnv(t *testing.T) *env {
 	now := testNow
 	p.Now = func() time.Time { return now }
 	e := &env{t: t, st: st, proc: p, cfg: cfg, now: now}
-	if err := st.Put("ontology/category.yaml", []byte(ontologyYAML)); err != nil {
+	if err := st.Put("meta/ontology/category.yaml", []byte(ontologyYAML)); err != nil {
 		t.Fatalf("put ontology: %v", err)
 	}
 	return e
@@ -133,7 +134,7 @@ func (e *env) mustMissing(key string) {
 
 func (e *env) goldenKeys() []string {
 	e.t.Helper()
-	objs, err := e.st.List(e.proc.layout.GoldenPrefix)
+	objs, err := e.st.List(e.proc.layout.DomainPrefix("meta") + e.proc.layout.GoldenPrefix)
 	if err != nil {
 		e.t.Fatalf("List golden: %v", err)
 	}
@@ -148,7 +149,7 @@ func (e *env) goldenKeys() []string {
 
 func (e *env) quarantineKeys() (data, errs []string) {
 	e.t.Helper()
-	objs, err := e.st.List(e.proc.layout.QuarantinePrefix)
+	objs, err := e.st.List(e.proc.layout.QuarantinePrefixFor("meta"))
 	if err != nil {
 		e.t.Fatalf("List quarantine: %v", err)
 	}
@@ -170,7 +171,7 @@ func TestProcessValidCreatesGoldenIndexMapping(t *testing.T) {
 	e := newEnv(t)
 	e.putInbox("a.json", inboxPayload("crm", "C100", "2026-12-24T09:00:00Z", validData("accounting", "财务会计")))
 
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
@@ -178,13 +179,13 @@ func TestProcessValidCreatesGoldenIndexMapping(t *testing.T) {
 		t.Fatalf("Result = %+v", res)
 	}
 	e.mustMissing("inbox/a.json")
-	e.mustMissing("golden/category/index.json.tmp")
+	e.mustMissing("meta/golden/category/index.json.tmp")
 
-	mapping := e.getJSON("mapping/crm/C100.json")
+	mapping := e.getJSON("meta/mapping/crm/C100.json")
 	if mapping["mdm_id"] != "MDM-F-000001" || mapping["source_sys"] != "crm" || mapping["source_id"] != "C100" {
 		t.Fatalf("mapping = %v", mapping)
 	}
-	golden := e.getJSON("golden/category/MDM-F-000001.json")
+	golden := e.getJSON("meta/golden/category/MDM-F-000001.json")
 	if golden["mdm_id"] != "MDM-F-000001" || golden["name"] != "accounting" || golden["label"] != "财务会计" {
 		t.Fatalf("golden = %v", golden)
 	}
@@ -199,11 +200,11 @@ func TestProcessValidCreatesGoldenIndexMapping(t *testing.T) {
 	if src["sys"] != "crm" || src["id"] != "C100" || src["synced_at"] != "2026-12-24T09:00:00Z" {
 		t.Fatalf("source = %v", src)
 	}
-	index := e.getJSON("golden/category/index.json")
+	index := e.getJSON("meta/golden/category/index.json")
 	if index["accounting"] != "MDM-F-000001" {
 		t.Fatalf("index = %v", index)
 	}
-	raw, found, err := e.st.Get("counter/category_seq.txt")
+	raw, found, err := e.st.Get("meta/counter/category_seq.txt")
 	if err != nil || !found || string(raw) != "1" {
 		t.Fatalf("counter = %q found=%v err=%v", raw, found, err)
 	}
@@ -216,7 +217,7 @@ func TestProcessValidCreatesGoldenIndexMapping(t *testing.T) {
 func TestSameIdentityMergesWithoutNewRecord(t *testing.T) {
 	e := newEnv(t)
 	e.putInbox("a.json", inboxPayload("crm", "C100", "2026-12-24T09:00:00Z", validData("accounting", "旧名称")))
-	if res, err := e.proc.Process("category"); err != nil || res.Created != 1 {
+	if res, err := e.proc.Process("meta", "category"); err != nil || res.Created != 1 {
 		t.Fatalf("首次 Process res=%+v err=%v", res, err)
 	}
 
@@ -227,17 +228,17 @@ func TestSameIdentityMergesWithoutNewRecord(t *testing.T) {
 		"row":   "A",
 		"col":   "",
 	}))
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
 	if res.Created != 0 || res.Merged != 1 || res.Quarantined != 0 {
 		t.Fatalf("Result = %+v", res)
 	}
-	if keys := e.goldenKeys(); len(keys) != 1 || keys[0] != "golden/category/MDM-F-000001.json" {
+	if keys := e.goldenKeys(); len(keys) != 1 || keys[0] != "meta/golden/category/MDM-F-000001.json" {
 		t.Fatalf("同识别字段不应新建记录：%v", keys)
 	}
-	golden := e.getJSON("golden/category/MDM-F-000001.json")
+	golden := e.getJSON("meta/golden/category/MDM-F-000001.json")
 	if golden["label"] != "新名称" {
 		t.Fatalf("非空新值应覆盖旧值：%v", golden["label"])
 	}
@@ -248,10 +249,10 @@ func TestSameIdentityMergesWithoutNewRecord(t *testing.T) {
 	if len(sources) != 2 {
 		t.Fatalf("sources 应追加到 2 条：%v", sources)
 	}
-	if got := e.getJSON("mapping/erp/E200.json"); got["mdm_id"] != "MDM-F-000001" {
+	if got := e.getJSON("meta/mapping/erp/E200.json"); got["mdm_id"] != "MDM-F-000001" {
 		t.Fatalf("第二来源 mapping = %v", got)
 	}
-	raw, _, _ := e.st.Get("counter/category_seq.txt")
+	raw, _, _ := e.st.Get("meta/counter/category_seq.txt")
 	if string(raw) != "1" {
 		t.Fatalf("counter 不应递增：%q", raw)
 	}
@@ -261,11 +262,11 @@ func TestSameIdentityMergesWithoutNewRecord(t *testing.T) {
 func TestRepeatSourceSysIDIsIdempotent(t *testing.T) {
 	e := newEnv(t)
 	e.putInbox("a.json", inboxPayload("crm", "C101", "2026-12-24T09:00:00Z", validData("journal", "首投")))
-	if _, err := e.proc.Process("category"); err != nil {
+	if _, err := e.proc.Process("meta", "category"); err != nil {
 		t.Fatalf("Process: %v", err)
 	}
 	e.putInbox("a2.json", inboxPayload("crm", "C101", "2026-12-24T11:00:00Z", validData("journal", "重投")))
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
@@ -275,7 +276,7 @@ func TestRepeatSourceSysIDIsIdempotent(t *testing.T) {
 	if keys := e.goldenKeys(); len(keys) != 1 {
 		t.Fatalf("重复投递不得产生重复黄金记录：%v", keys)
 	}
-	golden := e.getJSON("golden/category/MDM-F-000001.json")
+	golden := e.getJSON("meta/golden/category/MDM-F-000001.json")
 	if golden["label"] != "重投" {
 		t.Fatalf("label = %v", golden["label"])
 	}
@@ -287,7 +288,7 @@ func TestRepeatSourceSysIDIsIdempotent(t *testing.T) {
 	if src["synced_at"] != "2026-12-24T11:00:00Z" {
 		t.Fatalf("已存在来源应更新 synced_at：%v", src)
 	}
-	raw, _, _ := e.st.Get("counter/category_seq.txt")
+	raw, _, _ := e.st.Get("meta/counter/category_seq.txt")
 	if string(raw) != "1" {
 		t.Fatalf("counter = %q, want 1", raw)
 	}
@@ -320,7 +321,7 @@ func TestViolationsQuarantined(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
 			e.putInbox("bad.json", tc.payload)
-			res, err := e.proc.Process("category")
+			res, err := e.proc.Process("meta", "category")
 			if err != nil {
 				t.Fatalf("Process: %v", err)
 			}
@@ -335,7 +336,7 @@ func TestViolationsQuarantined(t *testing.T) {
 			if len(dataKeys) != 1 || len(errKeys) != 1 {
 				t.Fatalf("隔离对象 = %v / %v", dataKeys, errKeys)
 			}
-			if !strings.HasPrefix(dataKeys[0], "quarantine/bad_20261224T100000Z") {
+			if !strings.HasPrefix(dataKeys[0], "meta/quarantine/bad_20261224T100000Z") {
 				t.Fatalf("隔离对象命名 = %q", dataKeys[0])
 			}
 			if !strings.HasSuffix(errKeys[0], ".error.json") {
@@ -374,7 +375,7 @@ func TestParsedConstraintRulesQuarantine(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
 			e.putInbox("w.json", inboxPayload("crm", "W1", "2026-12-24T09:00:00Z", tc.data))
-			res, err := e.proc.Process("category")
+			res, err := e.proc.Process("meta", "category")
 			if err != nil {
 				t.Fatalf("Process: %v", err)
 			}
@@ -396,10 +397,10 @@ func TestParsedConstraintRulesQuarantine(t *testing.T) {
 // 验收：mapping 与识别字段冲突 → quarantine（不动黄金记录与映射）。
 func TestMappingConflictQuarantined(t *testing.T) {
 	e := newEnv(t)
-	if err := e.st.Put("mapping/crm/C200.json", []byte(`{"mdm_id":"MDM-F-000009","source_sys":"crm","source_id":"C200"}`)); err != nil {
+	if err := e.st.Put("meta/mapping/crm/C200.json", []byte(`{"mdm_id":"MDM-F-000009","source_sys":"crm","source_id":"C200"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.st.Put("golden/category/MDM-F-000009.json", []byte(`{
+	if err := e.st.Put("meta/golden/category/MDM-F-000009.json", []byte(`{
   "mdm_id": "MDM-F-000009",
   "name": "management",
   "label": "已存在范畴",
@@ -410,7 +411,7 @@ func TestMappingConflictQuarantined(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.putInbox("conflict.json", inboxPayload("crm", "C200", "2026-12-24T09:00:00Z", validData("accounting", "新范畴")))
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
@@ -426,7 +427,7 @@ func TestMappingConflictQuarantined(t *testing.T) {
 	if errObj["rule"] != "conflict" || !strings.Contains(errObj["reason"].(string), "name") {
 		t.Fatalf("error.json = %v", errObj)
 	}
-	golden := e.getJSON("golden/category/MDM-F-000009.json")
+	golden := e.getJSON("meta/golden/category/MDM-F-000009.json")
 	if golden["name"] != "management" || golden["label"] != "已存在范畴" {
 		t.Fatalf("冲突时黄金记录不应被改：%v", golden)
 	}
@@ -435,11 +436,11 @@ func TestMappingConflictQuarantined(t *testing.T) {
 // 验收：mapping 占位后中断，重试可补建黄金记录且不新取号（counter 不增/不建）。
 func TestMappingPlaceholderRetryRebuildsGoldenWithoutNewNumber(t *testing.T) {
 	e := newEnv(t)
-	if err := e.st.Put("mapping/crm/C300.json", []byte(`{"mdm_id":"MDM-F-000007","source_sys":"crm","source_id":"C300"}`)); err != nil {
+	if err := e.st.Put("meta/mapping/crm/C300.json", []byte(`{"mdm_id":"MDM-F-000007","source_sys":"crm","source_id":"C300"}`)); err != nil {
 		t.Fatal(err)
 	}
 	e.putInbox("retry.json", inboxPayload("crm", "C300", "2026-12-24T09:00:00Z", validData("ledger", "补建范畴")))
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
@@ -447,18 +448,18 @@ func TestMappingPlaceholderRetryRebuildsGoldenWithoutNewNumber(t *testing.T) {
 		t.Fatalf("Result = %+v", res)
 	}
 	e.mustMissing("inbox/retry.json")
-	golden := e.getJSON("golden/category/MDM-F-000007.json")
+	golden := e.getJSON("meta/golden/category/MDM-F-000007.json")
 	if golden["mdm_id"] != "MDM-F-000007" || golden["name"] != "ledger" {
 		t.Fatalf("补建黄金记录不对：%v", golden)
 	}
-	if _, found, err := e.st.Get("counter/category_seq.txt"); err != nil || found {
+	if _, found, err := e.st.Get("meta/counter/category_seq.txt"); err != nil || found {
 		t.Fatalf("补建不应新取号/写 counter：found=%v err=%v", found, err)
 	}
-	index := e.getJSON("golden/category/index.json")
+	index := e.getJSON("meta/golden/category/index.json")
 	if index["ledger"] != "MDM-F-000007" {
 		t.Fatalf("补建后 index = %v", index)
 	}
-	if keys := e.goldenKeys(); len(keys) != 1 || keys[0] != "golden/category/MDM-F-000007.json" {
+	if keys := e.goldenKeys(); len(keys) != 1 || keys[0] != "meta/golden/category/MDM-F-000007.json" {
 		t.Fatalf("黄金记录 = %v", keys)
 	}
 }
@@ -468,18 +469,18 @@ func TestRelationsDoNotAffectProcessing(t *testing.T) {
 	e := newEnv(t)
 	raw := strings.Replace(ontologyYAML, "constraints:",
 		"relations:\n  - 属于: 不存在实体: {} []\n  - 关联: [a, b]\nconstraints:", 1)
-	if err := e.st.Put("ontology/category.yaml", []byte(raw)); err != nil {
+	if err := e.st.Put("meta/ontology/category.yaml", []byte(raw)); err != nil {
 		t.Fatal(err)
 	}
 	e.putInbox("r.json", inboxPayload("crm", "C400", "2026-12-24T09:00:00Z", validData("profit", "利润表")))
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
 	if res.Created != 1 || res.Quarantined != 0 {
 		t.Fatalf("Result = %+v", res)
 	}
-	golden := e.getJSON("golden/category/MDM-F-000001.json")
+	golden := e.getJSON("meta/golden/category/MDM-F-000001.json")
 	if golden["name"] != "profit" {
 		t.Fatalf("golden = %v", golden)
 	}
@@ -492,16 +493,16 @@ func TestRelationsDoNotAffectProcessing(t *testing.T) {
 func TestCorruptIndexStopsConsumptionAndRebuildRestores(t *testing.T) {
 	e := newEnv(t)
 	e.putInbox("a.json", inboxPayload("crm", "C100", "2026-12-24T09:00:00Z", validData("cat-a", "第一家")))
-	if _, err := e.proc.Process("category"); err != nil {
+	if _, err := e.proc.Process("meta", "category"); err != nil {
 		t.Fatalf("首次 Process: %v", err)
 	}
 
 	// 另一条新 inbox 等着处理；把 index 弄坏后应停止消费、不移动它。
 	e.putInbox("b.json", inboxPayload("crm", "C200", "2026-12-24T09:30:00Z", validData("cat-b", "第二家")))
-	if err := e.st.Put("golden/category/index.json", []byte(`{"cat-a":`)); err != nil {
+	if err := e.st.Put("meta/golden/category/index.json", []byte(`{"cat-a":`)); err != nil {
 		t.Fatal(err)
 	}
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err == nil || !strings.Contains(err.Error(), "索引") {
 		t.Fatalf("索引损坏必须报错停止消费：res=%+v err=%v", res, err)
 	}
@@ -513,26 +514,26 @@ func TestCorruptIndexStopsConsumptionAndRebuildRestores(t *testing.T) {
 		t.Fatalf("索引损坏不应把 inbox 送隔离区：%v / %v", dataKeys, errKeys)
 	}
 
-	n, err := e.proc.RebuildIndex("category")
+	n, err := e.proc.RebuildIndex("meta", "category")
 	if err != nil {
 		t.Fatalf("RebuildIndex: %v", err)
 	}
 	if n != 1 {
 		t.Fatalf("重建记录数 = %d, want 1", n)
 	}
-	index := e.getJSON("golden/category/index.json")
+	index := e.getJSON("meta/golden/category/index.json")
 	if index["cat-a"] != "MDM-F-000001" {
 		t.Fatalf("重建后 index = %v", index)
 	}
 
-	res, err = e.proc.Process("category")
+	res, err = e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("重建后 Process: %v", err)
 	}
 	if res.Created != 1 || res.Quarantined != 0 {
 		t.Fatalf("重建后应继续消费：%+v", res)
 	}
-	index = e.getJSON("golden/category/index.json")
+	index = e.getJSON("meta/golden/category/index.json")
 	if index["cat-a"] != "MDM-F-000001" || index["cat-b"] != "MDM-F-000002" {
 		t.Fatalf("重建后继续消费的 index = %v", index)
 	}
@@ -543,11 +544,11 @@ func TestCorruptIndexStopsConsumptionAndRebuildRestores(t *testing.T) {
 func TestInvalidOntologyStopsConsumptionWithoutMovingInbox(t *testing.T) {
 	e := newEnv(t)
 	bad := strings.Replace(ontologyYAML, "slug: category\n", "", 1)
-	if err := e.st.Put("ontology/category.yaml", []byte(bad)); err != nil {
+	if err := e.st.Put("meta/ontology/category.yaml", []byte(bad)); err != nil {
 		t.Fatal(err)
 	}
 	e.putInbox("a.json", inboxPayload("crm", "C100", "2026-12-24T09:00:00Z", validData("accounting", "财务会计")))
-	_, err := e.proc.Process("category")
+	_, err := e.proc.Process("meta", "category")
 	if err == nil || !strings.Contains(err.Error(), "slug") {
 		t.Fatalf("本体无效必须报错并说明哪条不合法：%v", err)
 	}
@@ -565,17 +566,17 @@ func TestProcessSerialInKeyOrder(t *testing.T) {
 	e := newEnv(t)
 	e.putInbox("b.json", inboxPayload("crm", "CB", "2026-12-24T09:00:00Z", validData("cat-b", "乙")))
 	e.putInbox("a.json", inboxPayload("crm", "CA", "2026-12-24T09:00:00Z", validData("cat-a", "甲")))
-	res, err := e.proc.Process("category")
+	res, err := e.proc.Process("meta", "category")
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
 	if res.Created != 2 || res.Processed != 2 {
 		t.Fatalf("Result = %+v", res)
 	}
-	if got := e.getJSON("mapping/crm/CA.json")["mdm_id"]; got != "MDM-F-000001" {
+	if got := e.getJSON("meta/mapping/crm/CA.json")["mdm_id"]; got != "MDM-F-000001" {
 		t.Fatalf("a.json 应先处理分配 1：%v", got)
 	}
-	if got := e.getJSON("mapping/crm/CB.json")["mdm_id"]; got != "MDM-F-000002" {
+	if got := e.getJSON("meta/mapping/crm/CB.json")["mdm_id"]; got != "MDM-F-000002" {
 		t.Fatalf("b.json 应分配 2：%v", got)
 	}
 }

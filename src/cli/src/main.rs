@@ -105,25 +105,36 @@ enum OntologyCommands {
         #[arg(long)]
         strict: bool,
     },
-    /// 本体写入：把本地本体 YAML 原文按 slug 整份 PUT 到 provider /ontology/{slug}（带身份云令牌）
+    /// 本体写入：把本地本体 YAML 原文按文件内 domain + slug 整份 PUT 到 provider
+    /// /domains/{domain}/ontology/{slug}（带身份云令牌）；--domain 可省，给了且与文件不一致本地报错
     Update {
         /// 要写入的本体 YAML 文件原文
         #[arg(value_name = "FILE", required = true)]
         file: PathBuf,
+        /// 可选域校验：给了须与文件内 domain 一致（如 meta）
+        #[arg(long)]
+        domain: Option<String>,
     },
-    /// 本体列表：GET provider /ontology，原样打印返回内容
-    List,
-    /// 本体读取：GET provider /ontology/{slug}，打印原文
+    /// 本体列表：GET provider /domains（全部域）或 GET /domains/{domain}/ontology（该域），原样打印返回内容
+    List {
+        /// 可选域：不给列全部域，给了只列该域本体（如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
+    },
+    /// 本体读取：GET provider /domains/{domain}/ontology/{slug}，打印原文
     Get {
-        /// 本体 slug（如 category / ontology / golden）
+        /// 本体 slug（域内唯一，如 category / ontology / golden）
         #[arg(value_name = "SLUG", required = true)]
         slug: String,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
     },
 }
 
 #[derive(Subcommand, Debug)]
 enum GoldenCommands {
-    /// 黄金记录提交：把待判数据按实体 slug 逐条 POST 到 provider /golden/{slug}（带身份云令牌）
+    /// 黄金记录提交：把待判数据按域与实体 slug 逐条 POST 到 provider /domains/{domain}/golden/{slug}（带身份云令牌）
     Create {
         /// 待判数据 JSON 文件（对象或数组）或包含 .json 的目录
         #[arg(value_name = "FILE", required = true)]
@@ -131,6 +142,9 @@ enum GoldenCommands {
         /// 实体本体 slug（必填，如 category / ontology / golden）
         #[arg(long)]
         entity: Option<String>,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
     },
     /// 黄金记录校验：按本体逐项核本地黄金记录 JSON（不提交）
     Validate {
@@ -208,14 +222,24 @@ fn main() -> std::process::ExitCode {
                 };
                 finish(ontology::run(&files, &options))
             }
-            OntologyCommands::Update { file } => finish(ontology_update::run(&file)),
-            OntologyCommands::List => finish(ontology_read::list()),
-            OntologyCommands::Get { slug } => finish(ontology_read::get(&slug)),
+            OntologyCommands::Update { file, domain } => {
+                finish(ontology_update::run(&file, domain.as_deref()))
+            }
+            OntologyCommands::List { domain } => finish(ontology_read::list(domain.as_deref())),
+            OntologyCommands::Get { slug, domain } => {
+                finish(ontology_read::get(&slug, domain.as_deref()))
+            }
         },
         Commands::Golden { sub } => match sub {
-            GoldenCommands::Create { files, entity } => {
-                finish(golden_create::run(&files, entity.as_deref()))
-            }
+            GoldenCommands::Create {
+                files,
+                entity,
+                domain,
+            } => finish(golden_create::run(
+                &files,
+                entity.as_deref(),
+                domain.as_deref(),
+            )),
             GoldenCommands::Validate {
                 files,
                 ontology,

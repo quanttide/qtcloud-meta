@@ -19,7 +19,8 @@ import (
 	"github.com/quanttide/qtcloud-meta-provider/internal/store"
 )
 
-const ontYAML = `slug: category
+const ontYAML = `domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -37,7 +38,8 @@ constraints:
   - "label 不可为空"
 `
 
-const ontologyOntYAML = `slug: ontology
+const ontologyOntYAML = `domain: meta
+slug: ontology
 entity: 本体
 identity:
   by: name
@@ -56,7 +58,8 @@ constraints:
   - "identity_by 不可为空"
 `
 
-const goldenOntYAML = `slug: golden
+const goldenOntYAML = `domain: meta
+slug: golden
 entity: 黄金记录
 identity:
   by: mdm_id
@@ -163,7 +166,7 @@ func (m *memStore) seed(t *testing.T, key string, raw []byte) {
 func newDataServer(t *testing.T) (*httptest.Server, *memStore, *DataHandler) {
 	t.Helper()
 	st := newMemStore()
-	st.seed(t, "ontology/category.yaml", []byte(ontYAML))
+	st.seed(t, "meta/ontology/category.yaml", []byte(ontYAML))
 	up := startMockAuth(t)
 	auth := identity.New(up.URL + "/qtcloud-auth")
 	auth.HTTPClient = &http.Client{Timeout: 15 * time.Second}
@@ -178,7 +181,12 @@ func newDataServer(t *testing.T) (*httptest.Server, *memStore, *DataHandler) {
 
 func postGoldenTo(t *testing.T, srvURL, slug, authorization, payload string) (*http.Response, []byte) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, srvURL+"/golden/"+slug, strings.NewReader(payload))
+	return postGoldenToDomain(t, srvURL, "meta", slug, authorization, payload)
+}
+
+func postGoldenToDomain(t *testing.T, srvURL, domain, slug, authorization, payload string) (*http.Response, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, srvURL+"/domains/"+domain+"/golden/"+slug, strings.NewReader(payload))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,9 +231,9 @@ func validPayload(sys, id, name, label string) string {
 // GET /ontology 列举三份本体（slug、entity、对象键）；按 slug 排序。
 func TestOntologyList(t *testing.T) {
 	srv, st, _ := newDataServer(t)
-	st.seed(t, "ontology/ontology.yaml", []byte(ontologyOntYAML))
-	st.seed(t, "ontology/golden.yaml", []byte(goldenOntYAML))
-	resp, raw := getJSON(t, srv.URL+"/ontology")
+	st.seed(t, "meta/ontology/ontology.yaml", []byte(ontologyOntYAML))
+	st.seed(t, "meta/ontology/golden.yaml", []byte(goldenOntYAML))
+	resp, raw := getJSON(t, srv.URL+"/domains/meta/ontology")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200（%s）", resp.StatusCode, raw)
 	}
@@ -234,9 +242,9 @@ func TestOntologyList(t *testing.T) {
 		t.Fatalf("解析：%v（%s）", err, raw)
 	}
 	want := []OntologyItem{
-		{Slug: "category", Entity: "范畴", Object: "ontology/category.yaml"},
-		{Slug: "golden", Entity: "黄金记录", Object: "ontology/golden.yaml"},
-		{Slug: "ontology", Entity: "本体", Object: "ontology/ontology.yaml"},
+		{Slug: "category", Entity: "范畴", Object: "meta/ontology/category.yaml"},
+		{Slug: "golden", Entity: "黄金记录", Object: "meta/ontology/golden.yaml"},
+		{Slug: "ontology", Entity: "本体", Object: "meta/ontology/ontology.yaml"},
 	}
 	if len(items) != len(want) {
 		t.Fatalf("列表 = %+v, want %+v", items, want)
@@ -251,15 +259,15 @@ func TestOntologyList(t *testing.T) {
 // 读端点：正常 200、不存在 404、筛选与 limit。
 func TestDataReadEndpoints(t *testing.T) {
 	srv, st, _ := newDataServer(t)
-	st.seed(t, "golden/category/MDM-F-000001.json", []byte(`{"mdm_id":"MDM-F-000001","name":"accounting","label":"财务会计","grid":"statement","row":"A","col":"1","sources":[],"updated_at":"2026-12-24T09:00:00Z"}`))
-	st.seed(t, "golden/category/MDM-F-000002.json", []byte(`{"mdm_id":"MDM-F-000002","name":"tax","label":"税务","grid":"statement","row":"A","col":"2","sources":[],"updated_at":"2026-12-24T09:00:00Z"}`))
-	st.seed(t, "golden/category/index.json", []byte(`{"accounting":"MDM-F-000001","tax":"MDM-F-000002"}`))
-	st.seed(t, "mapping/crm/C100.json", []byte(`{"mdm_id":"MDM-F-000001","source_sys":"crm","source_id":"C100"}`))
-	st.seed(t, "quarantine/bad_20261224T100000Z.json", []byte(`{"source_sys":"crm","source_id":"C9"}`))
-	st.seed(t, "quarantine/bad_20261224T100000Z.error.json", []byte(`{"source_object":"POST /golden/category","failed_at":"2026-12-24T10:00:00Z","source_sys":"crm","source_id":"C9","rule":"constraint","reason":"label 不可为空"}`))
+	st.seed(t, "meta/golden/category/MDM-F-000001.json", []byte(`{"mdm_id":"MDM-F-000001","name":"accounting","label":"财务会计","grid":"statement","row":"A","col":"1","sources":[],"updated_at":"2026-12-24T09:00:00Z"}`))
+	st.seed(t, "meta/golden/category/MDM-F-000002.json", []byte(`{"mdm_id":"MDM-F-000002","name":"tax","label":"税务","grid":"statement","row":"A","col":"2","sources":[],"updated_at":"2026-12-24T09:00:00Z"}`))
+	st.seed(t, "meta/golden/category/index.json", []byte(`{"accounting":"MDM-F-000001","tax":"MDM-F-000002"}`))
+	st.seed(t, "meta/mapping/crm/C100.json", []byte(`{"mdm_id":"MDM-F-000001","source_sys":"crm","source_id":"C100"}`))
+	st.seed(t, "meta/quarantine/bad_20261224T100000Z.json", []byte(`{"source_sys":"crm","source_id":"C9"}`))
+	st.seed(t, "meta/quarantine/bad_20261224T100000Z.error.json", []byte(`{"source_object":"POST /golden/category","failed_at":"2026-12-24T10:00:00Z","source_sys":"crm","source_id":"C9","rule":"constraint","reason":"label 不可为空"}`))
 
 	t.Run("GET /golden/{slug} 排除 index.json", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/golden/category")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200（%s）", resp.StatusCode, raw)
 		}
@@ -277,7 +285,7 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /golden/{slug}?limit=1", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/golden/category?limit=1")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category?limit=1")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
@@ -290,14 +298,14 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /golden/{slug}?limit=abc 400", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/golden/category?limit=abc")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category?limit=abc")
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400", resp.StatusCode)
 		}
 		parseErrorBody(t, raw)
 	})
 	t.Run("GET /golden/{slug}/{mdm_id}", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/golden/category/MDM-F-000001")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category/MDM-F-000001")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
@@ -306,7 +314,7 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /golden/{slug}/{mdm_id} 404", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/golden/category/MDM-F-999999")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category/MDM-F-999999")
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404", resp.StatusCode)
 		}
@@ -315,7 +323,7 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /golden/{slug}/index", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/golden/category/index")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category/index")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
@@ -324,14 +332,14 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /mapping 200/404", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/mapping/crm/C100")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/mapping/crm/C100")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
 		if !strings.Contains(string(raw), `"MDM-F-000001"`) {
 			t.Fatalf("body = %s", raw)
 		}
-		resp, raw = getJSON(t, srv.URL+"/mapping/crm/C999")
+		resp, raw = getJSON(t, srv.URL+"/domains/meta/mapping/crm/C999")
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404", resp.StatusCode)
 		}
@@ -340,7 +348,7 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /ontology/{slug}", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/ontology/category")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/ontology/category")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
@@ -352,7 +360,7 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /quarantine 列表含 rule/reason", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/quarantine")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/quarantine")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
@@ -365,14 +373,14 @@ func TestDataReadEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("GET /quarantine/{name}", func(t *testing.T) {
-		resp, raw := getJSON(t, srv.URL+"/quarantine/bad_20261224T100000Z.json")
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/quarantine/bad_20261224T100000Z.json")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
 		if !strings.Contains(string(raw), `"source_sys":"crm"`) {
 			t.Fatalf("body = %s", raw)
 		}
-		resp, raw = getJSON(t, srv.URL+"/quarantine/missing.json")
+		resp, raw = getJSON(t, srv.URL+"/domains/meta/quarantine/missing.json")
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404", resp.StatusCode)
 		}
@@ -384,10 +392,10 @@ func TestDataReadEndpoints(t *testing.T) {
 func TestMissingObjectsAndBadSlug(t *testing.T) {
 	srv, _, _ := newDataServer(t)
 	for _, path := range []string{
-		"/ontology/nope",
-		"/golden/nope",
-		"/golden/nope/index",
-		"/golden/nope/MDM-F-000001",
+		"/domains/meta/ontology/nope",
+		"/domains/meta/golden/nope",
+		"/domains/meta/golden/nope/index",
+		"/domains/meta/golden/nope/MDM-F-000001",
 	} {
 		resp, raw := getJSON(t, srv.URL+path)
 		if resp.StatusCode != http.StatusNotFound {
@@ -404,7 +412,7 @@ func TestMissingObjectsAndBadSlug(t *testing.T) {
 	if body := parseErrorBody(t, postRaw); body.Error.Code != "not_found" {
 		t.Fatalf("code = %q", body.Error.Code)
 	}
-	resp, raw := getJSON(t, srv.URL+"/ontology/Bad_Slug")
+	resp, raw := getJSON(t, srv.URL+"/domains/meta/ontology/Bad_Slug")
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("非法 slug status = %d, want 400（%s）", resp.StatusCode, raw)
 	}
@@ -417,13 +425,13 @@ func TestMissingObjectsAndBadSlug(t *testing.T) {
 func TestGoldenIDPattern(t *testing.T) {
 	srv, _, _ := newDataServer(t)
 	for _, id := range []string{"MDM-F-000001", "MDM-FA-000001"} {
-		resp, raw := getJSON(t, srv.URL+"/golden/category/"+id)
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category/"+id)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s 格式应合法（404 not_found），实际 status=%d（%s）", id, resp.StatusCode, raw)
 		}
 	}
 	for _, id := range []string{"MDM-TOOLONG-000001", "mdm-f-000001", "MDM-F-00001", "MDM-F-0000001"} {
-		resp, raw := getJSON(t, srv.URL+"/golden/category/"+id)
+		resp, raw := getJSON(t, srv.URL+"/domains/meta/golden/category/"+id)
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("%s 应回 400，实际 status=%d（%s）", id, resp.StatusCode, raw)
 		}
@@ -451,10 +459,10 @@ func TestSubmitCreatesGoldenMappingIndexCounter(t *testing.T) {
 		t.Fatalf("body = %+v", body)
 	}
 	for key, want := range map[string]string{
-		"golden/category/MDM-F-000001.json": `"name": "accounting"`,
-		"mapping/crm/C100.json":             `"MDM-F-000001"`,
-		"golden/category/index.json":        `"accounting": "MDM-F-000001"`,
-		"counter/category_seq.txt":          "1",
+		"meta/golden/category/MDM-F-000001.json": `"name": "accounting"`,
+		"meta/mapping/crm/C100.json":             `"MDM-F-000001"`,
+		"meta/golden/category/index.json":        `"accounting": "MDM-F-000001"`,
+		"meta/counter/category_seq.txt":          "1",
 	} {
 		got, found, err := st.Get(key)
 		if err != nil || !found {
@@ -492,18 +500,18 @@ func TestSubmitMergesByIdentity(t *testing.T) {
 	if body.MDMID != "MDM-F-000001" || body.Action != "merged" {
 		t.Fatalf("body = %+v", body)
 	}
-	golden, _, _ := st.Get("golden/category/MDM-F-000001.json")
+	golden, _, _ := st.Get("meta/golden/category/MDM-F-000001.json")
 	if !strings.Contains(string(golden), `"label": "新标签"`) {
 		t.Fatalf("合并后黄金记录 = %s", golden)
 	}
-	if _, found, _ := st.Get("golden/category/MDM-F-000002.json"); found {
+	if _, found, _ := st.Get("meta/golden/category/MDM-F-000002.json"); found {
 		t.Fatal("合并不得新增 mdm_id")
 	}
-	mapping, found, _ := st.Get("mapping/erp/E200.json")
+	mapping, found, _ := st.Get("meta/mapping/erp/E200.json")
 	if !found || !strings.Contains(string(mapping), "MDM-F-000001") {
 		t.Fatalf("第二来源 mapping = %s found=%v", mapping, found)
 	}
-	counter, _, _ := st.Get("counter/category_seq.txt")
+	counter, _, _ := st.Get("meta/counter/category_seq.txt")
 	if string(counter) != "1" {
 		t.Fatalf("counter = %q, want 1", counter)
 	}
@@ -530,7 +538,7 @@ func TestSubmitSameSourceIdempotent(t *testing.T) {
 	if body.MDMID != "MDM-F-000001" || body.Action != "merged" {
 		t.Fatalf("body = %+v", body)
 	}
-	goldenRaw, _, _ := st.Get("golden/category/MDM-F-000001.json")
+	goldenRaw, _, _ := st.Get("meta/golden/category/MDM-F-000001.json")
 	var golden struct {
 		Label   string `json:"label"`
 		Sources []any  `json:"sources"`
@@ -541,10 +549,10 @@ func TestSubmitSameSourceIdempotent(t *testing.T) {
 	if golden.Label != "重投" || len(golden.Sources) != 1 {
 		t.Fatalf("golden = %+v", golden)
 	}
-	if _, found, _ := st.Get("golden/category/MDM-F-000002.json"); found {
+	if _, found, _ := st.Get("meta/golden/category/MDM-F-000002.json"); found {
 		t.Fatal("重投不得产生新 mdm_id")
 	}
-	counter, _, _ := st.Get("counter/category_seq.txt")
+	counter, _, _ := st.Get("meta/counter/category_seq.txt")
 	if string(counter) != "1" {
 		t.Fatalf("counter = %q, want 1", counter)
 	}
@@ -579,7 +587,7 @@ func TestSubmitValidationFailed(t *testing.T) {
 			if !strings.Contains(body.Error.Message, tc.contains) {
 				t.Fatalf("message = %q，应包含 %q", body.Error.Message, tc.contains)
 			}
-			if keys := st.keys(); len(keys) != 1 || keys[0] != "ontology/category.yaml" {
+			if keys := st.keys(); len(keys) != 1 || keys[0] != "meta/ontology/category.yaml" {
 				t.Fatalf("校验失败不得写入对象：%v", keys)
 			}
 		})
@@ -589,8 +597,8 @@ func TestSubmitValidationFailed(t *testing.T) {
 // 冲突走 quarantine：422 quarantined，写隔离对象与 .error.json，不改黄金记录。
 func TestSubmitConflictQuarantined(t *testing.T) {
 	srv, st, _ := newDataServer(t)
-	st.seed(t, "mapping/crm/C200.json", []byte(`{"mdm_id":"MDM-F-000009","source_sys":"crm","source_id":"C200"}`))
-	st.seed(t, "golden/category/MDM-F-000009.json", []byte(`{
+	st.seed(t, "meta/mapping/crm/C200.json", []byte(`{"mdm_id":"MDM-F-000009","source_sys":"crm","source_id":"C200"}`))
+	st.seed(t, "meta/golden/category/MDM-F-000009.json", []byte(`{
   "mdm_id": "MDM-F-000009",
   "name": "management",
   "label": "已存在范畴",
@@ -608,13 +616,13 @@ func TestSubmitConflictQuarantined(t *testing.T) {
 		t.Fatalf("error = %+v", body.Error)
 	}
 
-	golden, _, _ := st.Get("golden/category/MDM-F-000009.json")
+	golden, _, _ := st.Get("meta/golden/category/MDM-F-000009.json")
 	if !strings.Contains(string(golden), "management") || strings.Contains(string(golden), "新范畴") {
 		t.Fatalf("冲突时黄金记录不应被改：%s", golden)
 	}
 
 	// 隔离列表能读到 rule/reason；隔离对象原文可读。
-	listResp, listRaw := getJSON(t, srv.URL+"/quarantine")
+	listResp, listRaw := getJSON(t, srv.URL+"/domains/meta/quarantine")
 	if listResp.StatusCode != http.StatusOK {
 		t.Fatalf("quarantine list status = %d", listResp.StatusCode)
 	}
@@ -625,7 +633,7 @@ func TestSubmitConflictQuarantined(t *testing.T) {
 	if len(items) != 1 || items[0].Rule != "conflict" || !strings.Contains(items[0].Reason, "name") {
 		t.Fatalf("items = %+v", items)
 	}
-	resp, raw = getJSON(t, srv.URL+"/quarantine/"+items[0].Name)
+	resp, raw = getJSON(t, srv.URL+"/domains/meta/quarantine/"+items[0].Name)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("quarantine object status = %d", resp.StatusCode)
 	}
@@ -637,13 +645,13 @@ func TestSubmitConflictQuarantined(t *testing.T) {
 // list 类型本体（golden）提交：sources 数组可存可读，空数组违约束。
 func TestSubmitListValue(t *testing.T) {
 	srv, st, _ := newDataServer(t)
-	st.seed(t, "ontology/golden.yaml", []byte(goldenOntYAML))
+	st.seed(t, "meta/ontology/golden.yaml", []byte(goldenOntYAML))
 	payload := `{"source_sys":"crm","source_id":"G1","synced_at":"2026-12-24T09:00:00Z","data":{"mdm_id":"MDM-G-000001","entity":"范畴","sources":["crm:C100"],"updated_at":"2026-12-24T09:00:00Z"}}`
 	resp, raw := postGoldenTo(t, srv.URL, "golden", "Bearer ok", payload)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("status = %d, want 201（%s）", resp.StatusCode, raw)
 	}
-	golden, _, _ := st.Get("golden/golden/MDM-G-000001.json")
+	golden, _, _ := st.Get("meta/golden/golden/MDM-G-000001.json")
 	if !strings.Contains(string(golden), `"sources"`) {
 		t.Fatalf("list 字段应写入黄金记录：%s", golden)
 	}
@@ -687,7 +695,7 @@ func TestSubmitAuthentication(t *testing.T) {
 					t.Fatal("401 缺少 WWW-Authenticate 挑战头")
 				}
 			}
-			if keys := st.keys(); len(keys) != 1 || keys[0] != "ontology/category.yaml" {
+			if keys := st.keys(); len(keys) != 1 || keys[0] != "meta/ontology/category.yaml" {
 				t.Fatalf("鉴权失败不得写入对象：%v", keys)
 			}
 		})
@@ -701,7 +709,7 @@ func TestReadFailureReportsErrorNotFakeEmpty(t *testing.T) {
 		st.mu.Lock()
 		st.errs["List"] = errors.New("oss down")
 		st.mu.Unlock()
-		for _, path := range []string{"/golden/category", "/quarantine", "/ontology"} {
+		for _, path := range []string{"/domains/meta/golden/category", "/domains/meta/quarantine", "/domains/meta/ontology", "/domains"} {
 			resp, raw := getJSON(t, srv.URL+path)
 			if resp.StatusCode != http.StatusInternalServerError {
 				t.Fatalf("%s status = %d, want 500", path, resp.StatusCode)
@@ -716,7 +724,7 @@ func TestReadFailureReportsErrorNotFakeEmpty(t *testing.T) {
 		st.mu.Lock()
 		st.errs["Get"] = errors.New("oss down")
 		st.mu.Unlock()
-		for _, path := range []string{"/ontology/category", "/golden/category", "/golden/category/index"} {
+		for _, path := range []string{"/domains/meta/ontology/category", "/domains/meta/golden/category", "/domains/meta/golden/category/index"} {
 			resp, raw := getJSON(t, srv.URL+path)
 			if resp.StatusCode != http.StatusInternalServerError {
 				t.Fatalf("%s status = %d, want 500", path, resp.StatusCode)
@@ -728,10 +736,10 @@ func TestReadFailureReportsErrorNotFakeEmpty(t *testing.T) {
 	})
 	t.Run("本体缺失：读 404、写 404", func(t *testing.T) {
 		srv, st, _ := newDataServer(t)
-		if err := st.Delete("ontology/category.yaml"); err != nil {
+		if err := st.Delete("meta/ontology/category.yaml"); err != nil {
 			t.Fatal(err)
 		}
-		for _, path := range []string{"/ontology/category", "/golden/category", "/golden/category/index"} {
+		for _, path := range []string{"/domains/meta/ontology/category", "/domains/meta/golden/category", "/domains/meta/golden/category/index"} {
 			resp, raw := getJSON(t, srv.URL+path)
 			if resp.StatusCode != http.StatusNotFound {
 				t.Fatalf("%s status = %d, want 404", path, resp.StatusCode)
@@ -748,4 +756,132 @@ func TestReadFailureReportsErrorNotFakeEmpty(t *testing.T) {
 			t.Fatalf("code = %q", body.Error.Code)
 		}
 	})
+}
+
+// GET /domains：从 {domain}/ontology/ 目录判定存在的域，按域与 slug 排序，返回 [{domain, ontologies}]。
+func TestDomainListAndCrossDomainSameSlug(t *testing.T) {
+	srv, st, _ := newDataServer(t)
+	st.seed(t, "meta/ontology/ontology.yaml", []byte(ontologyOntYAML))
+	st.seed(t, "meta/ontology/golden.yaml", []byte(goldenOntYAML))
+	payYAML := strings.Replace(strings.Replace(ontYAML, "domain: meta", "domain: pay", 1), "entity: 范畴", "entity: 支付范畴", 1)
+	st.seed(t, "pay/ontology/category.yaml", []byte(payYAML))
+
+	resp, raw := getJSON(t, srv.URL+"/domains")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d（%s）", resp.StatusCode, raw)
+	}
+	var items []DomainItem
+	if err := json.Unmarshal(raw, &items); err != nil {
+		t.Fatalf("解析：%v（%s）", err, raw)
+	}
+	want := []DomainItem{
+		{Domain: "meta", Ontologies: []string{"category", "golden", "ontology"}},
+		{Domain: "pay", Ontologies: []string{"category"}},
+	}
+	if len(items) != len(want) {
+		t.Fatalf("items = %+v, want %+v", items, want)
+	}
+	for i := range want {
+		if items[i].Domain != want[i].Domain || len(items[i].Ontologies) != len(want[i].Ontologies) {
+			t.Fatalf("第 %d 项 = %+v, want %+v", i, items[i], want[i])
+		}
+		for j := range want[i].Ontologies {
+			if items[i].Ontologies[j] != want[i].Ontologies[j] {
+				t.Fatalf("第 %d 项 ontologies = %v, want %v", i, items[i].Ontologies, want[i].Ontologies)
+			}
+		}
+	}
+
+	// 同一 slug category 在 meta 与 pay 各自独立：写 pay 不影响 meta 的对象与计数。
+	if resp, raw := postGolden(t, srv.URL, "Bearer ok", validPayload("crm", "C100", "accounting", "财务会计")); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("meta 首投 status = %d（%s）", resp.StatusCode, raw)
+	}
+	payPayload := validPayload("pay-src", "P100", "accounting", "支付范畴")
+	if resp, raw := postGoldenToDomain(t, srv.URL, "pay", "category", "Bearer ok", payPayload); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("pay 首投 status = %d（%s）", resp.StatusCode, raw)
+	}
+	for _, key := range []string{
+		"meta/mapping/crm/C100.json",
+		"pay/mapping/pay-src/P100.json",
+		"meta/golden/category/index.json",
+		"pay/golden/category/index.json",
+		"meta/counter/category_seq.txt",
+		"pay/counter/category_seq.txt",
+	} {
+		if _, found, err := st.Get(key); err != nil || !found {
+			t.Fatalf("%s 应存在：found=%v err=%v", key, found, err)
+		}
+	}
+	metaIndex, _, _ := st.Get("meta/golden/category/index.json")
+	payIndex, _, _ := st.Get("pay/golden/category/index.json")
+	if !strings.Contains(string(metaIndex), `"MDM-F-000001"`) || strings.Contains(string(metaIndex), "P100") {
+		t.Fatalf("meta 索引 = %s", metaIndex)
+	}
+	if !strings.Contains(string(payIndex), `"MDM-F-000001"`) {
+		t.Fatalf("pay 索引 = %s", payIndex)
+	}
+}
+
+// 域名格式非法 400 invalid_argument；域或本体不存在 404 not_found；旧无域路径不再服务。
+func TestDomainValidationMissingAndOldPathsGone(t *testing.T) {
+	srv, _, _ := newDataServer(t)
+	for _, path := range []string{
+		"/domains/Bad_Domain/ontology",
+		"/domains/Bad_Domain/ontology/category",
+		"/domains/1bad/golden/category",
+	} {
+		resp, raw := getJSON(t, srv.URL+path)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400（%s）", path, resp.StatusCode, raw)
+		}
+		if body := parseErrorBody(t, raw); body.Error.Code != "invalid_argument" {
+			t.Fatalf("%s code = %q", path, body.Error.Code)
+		}
+	}
+	for _, path := range []string{
+		"/domains/nope/ontology",
+		"/domains/nope/ontology/category",
+		"/domains/nope/golden/category",
+		"/domains/nope/mapping/crm/C100",
+		"/domains/nope/quarantine",
+		"/domains/nope/quarantine/x.json",
+		"/domains/meta/golden/nope",
+	} {
+		resp, raw := getJSON(t, srv.URL+path)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s status = %d, want 404（%s）", path, resp.StatusCode, raw)
+		}
+		if body := parseErrorBody(t, raw); body.Error.Code != "not_found" {
+			t.Fatalf("%s code = %q", path, body.Error.Code)
+		}
+	}
+	// 硬切不保兼容：旧的根路径一律不再服务。
+	for _, path := range []string{
+		"/ontology",
+		"/ontology/category",
+		"/golden/category",
+		"/golden/category/index",
+		"/golden/category/MDM-F-000001",
+		"/mapping/crm/C100",
+		"/quarantine",
+	} {
+		resp, _ := getJSON(t, srv.URL+path)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("旧路径 %s status = %d, want 404", path, resp.StatusCode)
+		}
+	}
+	if resp, raw := postGoldenToDomain(t, srv.URL, "meta", "nope", "Bearer ok", validPayload("crm", "C100", "accounting", "财务会计")); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("POST 缺本体 status = %d, want 404（%s）", resp.StatusCode, raw)
+	}
+	// 旧写口不再服务（未注册路由，404）。
+	req, _ := http.NewRequest(http.MethodPut, srv.URL+"/ontology/category", strings.NewReader(ontYAML))
+	req.Header.Set("Authorization", "Bearer ok")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("旧 PUT 路径 status = %d, want 404", resp.StatusCode)
+	}
 }

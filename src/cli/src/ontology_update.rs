@@ -1,7 +1,9 @@
-//! 本体写入：读本地本体 YAML 原文，按文件内 slug 整份 `PUT <基址>/ontology/{slug}`。
+//! 本体写入：读本地本体 YAML 原文，按文件内 domain 与 slug 整份
+//! `PUT <基址>/domains/{domain}/ontology/{slug}`。
 //!
-//! 请求体就是文件原文，不做解析、不做本地本体校验——但要从顶层 `slug` 取路由，
-//! 缺 slug 或 slug 格式不合法在本地报错、不发请求；合不合规由服务端按
+//! 请求体就是文件原文，不做解析、不做本地本体校验——但要从顶层 `domain` 与 `slug`
+//! 取路由，缺任一项或格式不合法在本地报错、不发请求；`--domain` 可省，给了且与
+//! 文件内 `domain` 不一致也在本地报错、不发请求；合不合规由服务端按
 //! `docs/dev-guide/provider.md` 第 4 节的本体子集判：合规 200 且整份替换服务端本体，
 //! 不合规 400 `validation_failed` 且不覆盖原本体。客户端只负责本地文件可读、非空、
 //! 取 slug，以及带 Bearer 令牌发请求并转报结果。
@@ -47,14 +49,30 @@ fn parse_updated(body: &str) -> Result<Updated, String> {
 }
 
 /// 执行 `ontology update`：先取令牌与读文件（任一不过都不发请求），再 PUT 原文。
-pub fn run(file: &Path) -> Result<(), String> {
+pub fn run(file: &Path, domain_arg: Option<&str>) -> Result<(), String> {
     let base = whoami::base_url();
     let issuer = whoami::auth_issuer(&base);
     let token = whoami::token(&issuer)?;
     let text = read_ontology(file)?;
+    let file_domain = ontology::read_domain(&text)?;
     let slug = ontology::read_slug(&text)?;
+    if let Some(domain) = domain_arg.map(str::trim).filter(|value| !value.is_empty()) {
+        if !ontology::is_valid_domain(domain) {
+            return Err(format!(
+                "--domain 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{domain}」"
+            ));
+        }
+        if domain != file_domain {
+            return Err(format!(
+                "--domain 与文件内 domain 不一致：--domain=「{domain}」，文件内 domain=「{file_domain}」；不发请求"
+            ));
+        }
+    }
     let client = whoami::http_client()?;
-    let endpoint = format!("{}/ontology/{slug}", base.trim_end_matches('/'));
+    let endpoint = format!(
+        "{}/domains/{file_domain}/ontology/{slug}",
+        base.trim_end_matches('/')
+    );
 
     let response = client
         .put(&endpoint)

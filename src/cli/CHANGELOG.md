@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.1-alpha.1] - 2026-12-24
+
+### 破坏性变更
+
+- 领域（domain）隔离：对象与 REST 路径加域段，旧路径不并存——`ontology list` / `ontology get` / `ontology update` 与 `golden create` 全部改走 `/domains/{domain}/…`；写命令 `ontology update` 与 `golden create` 新增必填（或须与文件一致）的 `--domain <domain>`，缺域或与文件内 `domain` 不一致在本地报错、不发请求
+- 本体顶层新增必填 `domain`（`[a-z][a-z0-9-]*`）——`domain` 与 `slug` 一起唯一定位一份本体，`slug` 退成域内唯一
+
+### 新增
+
+- `ontology validate` 校顶层 `domain`（缺失或格式错即不合规），报告与 JSON 增加 `domain` 字段
+- `ontology list [--domain <domain>]`：不给 `--domain` 时 GET `/domains` 列全部域，给了则 GET `/domains/{domain}/ontology` 只列该域本体
+- `ontology get <slug> --domain <domain>`：`--domain` 必填（缺则本地报错并列出可用域 `meta`、`pay`），GET `/domains/{domain}/ontology/{slug}`
+- `ontology update <本体.yaml> [--domain <domain>]`：按文件内 `domain` + `slug` 整份 `PUT /domains/{domain}/ontology/{slug}`；`--domain` 可省，给了且与文件内 `domain` 不一致在本地报错、不发请求
+- `golden create <文件…> --entity <slug> --domain <domain>`：两个都必填（缺任一在本地报错并列出可用域/slug），逐条 `POST /domains/{domain}/golden/{slug}`
+- 三份自举本体与 `examples/ontology/*.yaml` 加 `domain: meta`（元云自己的域名是 `meta`，支付云是 `pay`）
+- 测试：新增 `--domain` 新路径、domain 缺失/格式错的本体校验、`--domain` 与文件不一致不发请求、写命令缺 `--domain` 报错等用例
+
+### 变更
+
+- 文档同步：`docs/api-references/cli.md`、`docs/dev-guide/cli.md`、`src/cli/README.md` 路径示例全部带域，写清 `meta` 与 `pay` 两域
+- 版本升 `0.1.1-alpha.1`
+
 ## [0.1.0] - 2026-12-24
 
 ### 新增

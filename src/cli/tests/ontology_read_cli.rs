@@ -70,8 +70,8 @@ fn run_cli(base_url: &str, args: &[&str]) -> Output {
 }
 
 #[test]
-fn list请求ontology并原样打印() {
-    let body = r#"[{"slug":"category"},{"slug":"golden"},{"slug":"ontology"}]"#;
+fn list不给域请求domains并原样打印() {
+    let body = r#"[{"domain":"meta"},{"domain":"pay"}]"#;
     let (base, server) = spawn_server(1, 200, body);
     let output = run_cli(&base, &["ontology", "list"]);
     let heads = server.join().expect("假网关线程应正常结束");
@@ -79,8 +79,8 @@ fn list请求ontology并原样打印() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(heads.len(), 1);
     assert!(
-        heads[0].starts_with("GET /ontology "),
-        "应请求 GET /ontology：{}",
+        heads[0].starts_with("GET /domains "),
+        "应请求 GET /domains：{}",
         heads[0]
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -88,21 +88,62 @@ fn list请求ontology并原样打印() {
 }
 
 #[test]
-fn get按slug请求并打印原文() {
-    let body = "slug: category\nentity: 范畴\n";
+fn list给域只列该域本体() {
+    let body = r#"[{"slug":"category"},{"slug":"golden"},{"slug":"ontology"}]"#;
     let (base, server) = spawn_server(1, 200, body);
-    let output = run_cli(&base, &["ontology", "get", "category"]);
+    let output = run_cli(&base, &["ontology", "list", "--domain", "meta"]);
     let heads = server.join().expect("假网关线程应正常结束");
 
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(heads.len(), 1);
     assert!(
-        heads[0].starts_with("GET /ontology/category "),
-        "应请求 GET /ontology/category：{}",
+        heads[0].starts_with("GET /domains/meta/ontology "),
+        "应请求 GET /domains/meta/ontology：{}",
+        heads[0]
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.trim(), body);
+}
+
+#[test]
+fn list域格式不对本地报错不发请求() {
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &["ontology", "list", "--domain", "Meta"],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("domain 格式不合法"), "{stderr}");
+    assert!(!stderr.contains("请求失败"), "{stderr}");
+}
+
+#[test]
+fn get按域与slug请求并打印原文() {
+    let body = "domain: meta\nslug: category\nentity: 范畴\n";
+    let (base, server) = spawn_server(1, 200, body);
+    let output = run_cli(&base, &["ontology", "get", "category", "--domain", "meta"]);
+    let heads = server.join().expect("假网关线程应正常结束");
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(heads.len(), 1);
+    assert!(
+        heads[0].starts_with("GET /domains/meta/ontology/category "),
+        "应请求 GET /domains/meta/ontology/category：{}",
         heads[0]
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(stdout, body);
+}
+
+#[test]
+fn get缺域本地报错不发请求() {
+    let output = run_cli("http://127.0.0.1:1", &["ontology", "get", "category"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("缺少 --domain"), "{stderr}");
+    assert!(stderr.contains("meta"), "{stderr}");
+    assert!(stderr.contains("pay"), "{stderr}");
+    assert!(!stderr.contains("请求失败"), "{stderr}");
 }
 
 #[test]
@@ -112,7 +153,7 @@ fn get服务端四百零四按错误体打印并退出非零() {
         404,
         r#"{"error":{"code":"not_found","message":"本体不存在：missing"}}"#,
     );
-    let output = run_cli(&base, &["ontology", "get", "missing"]);
+    let output = run_cli(&base, &["ontology", "get", "missing", "--domain", "meta"]);
     let heads = server.join().expect("假网关线程应正常结束");
 
     assert_eq!(heads.len(), 1);
@@ -127,7 +168,10 @@ fn get服务端四百零四按错误体打印并退出非零() {
 
 #[test]
 fn get非法slug本地报错不发请求() {
-    let output = run_cli("http://127.0.0.1:1", &["ontology", "get", "Category"]);
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &["ontology", "get", "Category", "--domain", "meta"],
+    );
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("slug 格式不合法"), "{stderr}");

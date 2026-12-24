@@ -13,7 +13,7 @@ import (
 
 func putOntology(t *testing.T, srvURL, slug, authorization, contentType, body string) (*http.Response, []byte) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPut, srvURL+"/ontology/"+slug, strings.NewReader(body))
+	req, err := http.NewRequest(http.MethodPut, srvURL+"/domains/meta/ontology/"+slug, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func putOntology(t *testing.T, srvURL, slug, authorization, contentType, body st
 	return resp, raw
 }
 
-// 合规本体 PUT 200：对象被覆盖写，回 {"object":"ontology/category.yaml"}，
+// 合规本体 PUT 200：对象被覆盖写，回 {"object":"meta/ontology/category.yaml"}，
 // 后续 GET /ontology/{slug} 与 POST /golden/{slug} 立即读到新本体（不缓存进程内）。
 func TestPutOntologyReplacesObjectAndTakesEffectImmediately(t *testing.T) {
 	srv, st, _ := newDataServer(t)
@@ -50,17 +50,17 @@ func TestPutOntologyReplacesObjectAndTakesEffectImmediately(t *testing.T) {
 	if err := json.Unmarshal(raw, &body); err != nil {
 		t.Fatalf("解析：%v（%s）", err, raw)
 	}
-	if body.Object != "ontology/category.yaml" {
+	if body.Object != "meta/ontology/category.yaml" {
 		t.Fatalf("object = %q, want ontology/category.yaml", body.Object)
 	}
-	stored, found, err := st.Get("ontology/category.yaml")
+	stored, found, err := st.Get("meta/ontology/category.yaml")
 	if err != nil || !found {
 		t.Fatalf("本体对象应存在：found=%v err=%v", found, err)
 	}
 	if string(stored) != newYAML {
 		t.Fatalf("存储本体 = %q，want %q", stored, newYAML)
 	}
-	getResp, getRaw := getJSON(t, srv.URL+"/ontology/category")
+	getResp, getRaw := getJSON(t, srv.URL+"/domains/meta/ontology/category")
 	if getResp.StatusCode != http.StatusOK || string(getRaw) != newYAML {
 		t.Fatalf("GET /ontology/category status=%d body=%q", getResp.StatusCode, getRaw)
 	}
@@ -85,11 +85,11 @@ func TestPutOntologyAcceptsArbitraryEntityAndNewSlug(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200（%s）", resp.StatusCode, raw)
 	}
-	stored, found, _ := st.Get("ontology/custom.yaml")
+	stored, found, _ := st.Get("meta/ontology/custom.yaml")
 	if !found || string(stored) != renamed {
 		t.Fatalf("新 slug 本体未落 ontology/custom.yaml：found=%v body=%q", found, stored)
 	}
-	getResp, getRaw := getJSON(t, srv.URL+"/ontology/custom")
+	getResp, getRaw := getJSON(t, srv.URL+"/domains/meta/ontology/custom")
 	if getResp.StatusCode != http.StatusOK || string(getRaw) != renamed {
 		t.Fatalf("GET /ontology/custom status=%d body=%q", getResp.StatusCode, getRaw)
 	}
@@ -131,13 +131,24 @@ func TestPutOntologyValidationFailedKeepsOldObject(t *testing.T) {
 			"不一致",
 		},
 		{
+			"domain 与路径不一致",
+			strings.Replace(ontYAML, "domain: meta", "domain: pay", 1),
+			"不一致",
+		},
+		{
+			"domain 缺失",
+			strings.Replace(ontYAML, "domain: meta\n", "", 1),
+			"domain",
+		},
+		{
 			"id_prefix 不合法",
 			strings.Replace(ontYAML, "id_prefix: MDM-F-", "id_prefix: BAD-", 1),
 			"id_prefix",
 		},
 		{
 			"identity.by 非 required+unique",
-			`slug: category
+			`domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -196,7 +207,7 @@ attributes:
 			if !strings.Contains(body.Error.Message, tc.contains) {
 				t.Fatalf("message = %q，应包含 %q", body.Error.Message, tc.contains)
 			}
-			stored, found, err := st.Get("ontology/category.yaml")
+			stored, found, err := st.Get("meta/ontology/category.yaml")
 			if err != nil || !found {
 				t.Fatalf("旧本体应保留：found=%v err=%v", found, err)
 			}
@@ -237,7 +248,7 @@ func TestPutOntologyAuthentication(t *testing.T) {
 					t.Fatal("401 缺少 WWW-Authenticate 挑战头")
 				}
 			}
-			stored, found, _ := st.Get("ontology/category.yaml")
+			stored, found, _ := st.Get("meta/ontology/category.yaml")
 			if !found || string(stored) != ontYAML {
 				t.Fatalf("鉴权失败不得覆盖本体：found=%v body=%q", found, stored)
 			}
@@ -258,7 +269,7 @@ func TestPutOntologySizeLimitAndStoreFailure(t *testing.T) {
 		if body.Error.Code != "payload_too_large" {
 			t.Fatalf("code = %q, want payload_too_large", body.Error.Code)
 		}
-		stored, _, _ := st.Get("ontology/category.yaml")
+		stored, _, _ := st.Get("meta/ontology/category.yaml")
 		if string(stored) != ontYAML {
 			t.Fatalf("超限请求不得覆盖本体：%q", stored)
 		}
@@ -275,7 +286,7 @@ func TestPutOntologySizeLimitAndStoreFailure(t *testing.T) {
 		if body := parseErrorBody(t, raw); body.Error.Code != "internal_error" {
 			t.Fatalf("code = %q, want internal_error", body.Error.Code)
 		}
-		stored, found, _ := st.Get("ontology/category.yaml")
+		stored, found, _ := st.Get("meta/ontology/category.yaml")
 		if !found || string(stored) != ontYAML {
 			t.Fatalf("写失败后本体应保持旧值：found=%v body=%q", found, stored)
 		}

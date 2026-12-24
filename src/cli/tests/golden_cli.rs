@@ -112,7 +112,8 @@ fn 不合规黄金记录逐条报出且strict转非零() {
 fn ontology参数可换本体() {
     let dir = temp_dir("ontology");
     let golden_path = write(&dir, "ok.json", &compliant().to_string());
-    let custom = r#"slug: category
+    let custom = r#"domain: meta
+slug: category
 id_prefix: MDM-F-
 entity: 范畴
 identity:

@@ -10,6 +10,26 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.1-alpha.1] - 2026-12-24
+
+### Added
+
+- 领域（domain）隔离：
+  - 本体顶层新增必填 `domain`（仅允许 `[a-z][a-z0-9-]*`）；`domain` + `slug` 唯一定位一份本体，`slug` 退成域内唯一，不同域可同名共存（如 `meta/category` 与 `pay/category`）。
+  - 新增 `GET /domains`：从 `{domain}/ontology/` 目录判定已存在的域，返回 `[{domain, ontologies:[slug…]}]`。
+  - 新增子命令 `migrate-domain --domain <d> --slugs <slug,slug> [--sources <source_sys,source_sys>]`：把根下旧位置（`ontology/{slug}.yaml`、`golden/{slug}/…`、`counter/{slug}_seq.txt`）与指定来源的 `mapping/{source_sys}/…`、`quarantine/…` 搬进 `{domain}/…`（先拷新键再删旧键，目标键已存在则跳过，幂等），搬完对该域每个 slug 重建索引并输出搬运对象数；不注入 `domain` 字段（本体文件里的 domain 由写方负责）。
+  - 夹具改为两域：`testdata/meta/ontology/{category,ontology,golden}.yaml` 与 `testdata/pay/ontology/{category,order}.yaml`。
+
+### Changed — 破坏性变更（硬切不保兼容）
+
+- **对象键全部加域段**：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`；配置仍前缀制，域段拼在配置前缀之前，不写死域名。`inbox/` 与 `categories.json` 留根下、不属域。
+- **REST 路径全部加域段**：`GET /domains/{domain}/ontology`（列举）、`GET/PUT /domains/{domain}/ontology/{slug}`、`GET/POST /domains/{domain}/golden/{slug}`、`GET /domains/{domain}/golden/{slug}/index`、`GET /domains/{domain}/golden/{slug}/{mdm_id}`、`GET /domains/{domain}/mapping/{source_sys}/{source_id}`、`GET /domains/{domain}/quarantine`、`GET /domains/{domain}/quarantine/{name}`；`PUT` 校验请求体 `domain` 与路径一致（不一致 400 `validation_failed`）；域名格式非法 400 `invalid_argument`，域或本体不存在 404 `not_found`。`/healthz`、`/version`、`/me`、`/categories*` 路径不变。
+- **旧无域路径不再服务（不并存）**：`/ontology*`、`/golden*`、`/mapping*`、`/quarantine*` 一律 404。
+- 子命令参数改为 `process <domain> <slug>`、`rebuild-index <domain> <slug>`。
+- **迁移步骤**（桶内数据一次做完）：先给各本体文件补顶层 `domain` 字段（写方负责，`migrate-domain` 不注入）；再按域执行 `qtcloud-meta-provider migrate-domain --domain <d> --slugs <slug,slug> --sources <sys,sys>`（如 `meta` 与 `pay` 各跑一次）；命令会搬对象并重建各 slug 索引，可幂等重跑；迁移完成后旧无域位置再无对象。
+- `internal/version` = `0.1.1-alpha.1`。
+
+
 ## [provider/v0.1.0] - 2026-12-24
 
 ### Added

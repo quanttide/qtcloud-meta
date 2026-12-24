@@ -1,7 +1,8 @@
 // Package ontology 解析本体文件（固定子集）并按本体校验数据。
 //
 // 只解析 docs/dev-guide/provider.md 第 4 节规定的子集：
-//   - slug 必填，仅允许 [a-z][a-z0-9-]*（对象键与路径段）；
+//   - domain 必填，仅允许 [a-z][a-z0-9-]*；domain + slug 唯一定位一份本体；
+//   - slug 必填，仅允许 [a-z][a-z0-9-]*（域内唯一，对象键与路径段）；
 //   - entity 非空即可（不限定取值）；
 //   - id_prefix 必填，匹配 ^MDM-[A-Z]{1,2}-$；
 //   - identity.by 必须指向 attributes 中 required:true 且 unique:true 的字段；
@@ -45,6 +46,7 @@ type ConstraintRule struct {
 }
 
 var (
+	domainPattern           = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	slugPattern             = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	idPrefixPattern         = regexp.MustCompile(`^MDM-[A-Z]{1,2}-$`)
 	reConstraintNotEmpty    = regexp.MustCompile(`^(\S+)\s+不可为空$`)
@@ -76,6 +78,7 @@ type Attribute struct {
 
 // Ontology 是解析并校验通过的本体。
 type Ontology struct {
+	Domain         string
 	Slug           string
 	Entity         string
 	Identity       IdentityRule
@@ -101,6 +104,9 @@ type yamlLine struct {
 	text   string
 }
 
+// ValidDomain 报告域名是否合法（仅允许 [a-z][a-z0-9-]*）。
+func ValidDomain(domain string) bool { return domainPattern.MatchString(domain) }
+
 // Parse 解析并校验本体文件；任何一条不合法都返回说明哪条不合法的错误。
 func Parse(raw []byte) (*Ontology, error) {
 	lines, err := splitYAMLLines(raw)
@@ -111,6 +117,7 @@ func Parse(raw []byte) (*Ontology, error) {
 		Attributes: map[string]Attribute{},
 	}
 	seenEntity := false
+	seenDomain := false
 	seenSlug := false
 	seenIDPrefix := false
 	seenIdentity := false
@@ -128,6 +135,9 @@ func Parse(raw []byte) (*Ontology, error) {
 		}
 		i++
 		switch key {
+		case "domain":
+			ont.Domain = parseScalar(val)
+			seenDomain = true
 		case "slug":
 			ont.Slug = parseScalar(val)
 			seenSlug = true
@@ -167,6 +177,12 @@ func Parse(raw []byte) (*Ontology, error) {
 		}
 	}
 
+	if !seenDomain || strings.TrimSpace(ont.Domain) == "" {
+		return nil, errors.New("本体无效：缺少 domain")
+	}
+	if !domainPattern.MatchString(ont.Domain) {
+		return nil, fmt.Errorf("本体无效：domain %q 不合法（仅允许 [a-z][a-z0-9-]*）", ont.Domain)
+	}
 	if !seenSlug || strings.TrimSpace(ont.Slug) == "" {
 		return nil, errors.New("本体无效：缺少 slug")
 	}

@@ -1,5 +1,6 @@
 # examples/ontology/category.yaml —— 元云的核心本体之一：范畴
 # 描写元云自己的标准范畴体系（两套九宫格 18 格 + 未入格 2 个）。
+domain: meta
 slug: category
 entity: 范畴
 identity: {by: name, on_conflict: quarantine}

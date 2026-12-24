@@ -72,7 +72,7 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 
 ### alpha 段（provider 与 cli 先行）
 
-- [ ] provider `0.1.1-alpha.1`：本体子集收 `domain`（必填、格式校验）；对象键与路由加域段；`GET /domains`；`migrate-domain` 子命令（按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器）；测试与文档同步
+- [x] provider `0.1.1-alpha.1`：本体子集收 `domain`（必填、格式校验）；对象键与路由加域段；`GET /domains`；`migrate-domain` 子命令（按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器）；测试与文档同步
 - [ ] cli `0.1.1-alpha.1`：`ontology validate` 校 `domain`；`ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain`（写命令必填，读命令可省）；`ontology update` 以文件内 `domain` + `slug` 定目标；测试与文档同步
 
 **升 beta 的判据**：provider 与 cli 的域形状落地、测试全绿；桶里 `meta` 与 `pay` 两域迁移完成且读回与迁移前一致；网关新路由登记生效。

@@ -34,6 +34,7 @@ fn 合规本体校验退出码为零且json含解析结果() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("\"validated\""));
     assert!(stdout.contains("\"valid\": true"));
+    assert!(stdout.contains("\"domain\": \"meta\""));
     assert!(stdout.contains("\"slug\": \"category\""));
     assert!(stdout.contains("\"entity\": \"范畴\""));
     assert!(stdout.contains("\"id_prefix\": \"MDM-F-\""));
@@ -74,6 +75,7 @@ fn 多份本体与本体目录校验全部合规() {
     assert!(stdout.contains("\"files\": 3"), "{stdout}");
     assert!(stdout.contains("\"failed\": 0"), "{stdout}");
     assert!(stdout.contains("\"slug\": \"golden\""), "{stdout}");
+    assert!(stdout.contains("\"domain\": \"meta\""), "{stdout}");
     assert!(stdout.contains("\"id_prefix\": \"MDM-G-\""), "{stdout}");
 }
 
@@ -105,6 +107,51 @@ fn 严格模式不合规退出码为一并报出规则字段() {
     assert!(stdout.contains("unique: true"));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("严格模式：有 1 份本体不合规"));
+}
+
+#[test]
+fn domain缺失或格式错即不合规且strict退出非零() {
+    let sample = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/ontology/category.yaml"),
+    )
+    .expect("应能读合规模本");
+
+    let missing = temp_file("domain-missing.yaml", &sample.replace("domain: meta\n", ""));
+    let output = binary()
+        .args([
+            "ontology",
+            "validate",
+            missing.to_str().expect("路径应为 UTF-8"),
+            "--format",
+            "json",
+            "--strict",
+        ])
+        .output()
+        .expect("应能启动 qtcloud-meta");
+    let _ = std::fs::remove_file(&missing);
+    assert_eq!(output.status.code(), Some(1), "缺 domain 应不合规");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("\"rule\": \"domain\""), "{stdout}");
+    assert!(stdout.contains("缺失：应声明 domain"), "{stdout}");
+
+    let bad = temp_file(
+        "domain-bad.yaml",
+        &sample.replace("domain: meta", "domain: Meta"),
+    );
+    let output = binary()
+        .args([
+            "ontology",
+            "validate",
+            bad.to_str().expect("路径应为 UTF-8"),
+            "--strict",
+        ])
+        .output()
+        .expect("应能启动 qtcloud-meta");
+    let _ = std::fs::remove_file(&bad);
+    assert_eq!(output.status.code(), Some(1), "domain 格式错应不合规");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("[domain] domain"), "{stdout}");
+    assert!(stdout.contains("[a-z][a-z0-9-]*"), "{stdout}");
 }
 
 #[test]

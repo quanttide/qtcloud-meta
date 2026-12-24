@@ -6,14 +6,14 @@ import (
 	"strings"
 )
 
-// RebuildIndex 离线扫描某 slug 的 golden/{slug}/*.json 重建 index.json。
+// RebuildIndex 离线扫描某域某 slug 的 {domain}/golden/{slug}/*.json 重建 index.json。
 // 索引损坏时人工运行；不读旧 index.json，也不修改黄金记录本身。
-func (p *Processor) RebuildIndex(slug string) (int, error) {
-	ont, err := p.loadOntology(slug)
+func (p *Processor) RebuildIndex(domain, slug string) (int, error) {
+	ont, err := p.loadOntology(domain, slug)
 	if err != nil {
 		return 0, err
 	}
-	prefix := p.layout.GoldenPrefixFor(slug)
+	prefix := p.layout.GoldenPrefixFor(domain, slug)
 	objs, err := p.st.List(prefix)
 	if err != nil {
 		return 0, fmt.Errorf("列举黄金记录失败：%w", err)
@@ -54,7 +54,7 @@ func (p *Processor) RebuildIndex(slug string) (int, error) {
 	if err != nil {
 		return count, fmt.Errorf("序列化索引失败：%w", err)
 	}
-	key := p.layout.IndexKey(slug)
+	key := p.layout.IndexKey(domain, slug)
 	if err := p.st.Put(key, raw); err != nil {
 		return count, fmt.Errorf("写索引 %s 失败：%w", key, err)
 	}

@@ -164,6 +164,8 @@ fn 带令牌提交并汇总created与merged() {
             file.to_str().expect("UTF-8"),
             "--entity",
             "category",
+            "--domain",
+            "meta",
         ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
@@ -174,7 +176,9 @@ fn 带令牌提交并汇总created与merged() {
     assert_eq!(requests.len(), 2);
     for request in &requests {
         assert!(
-            request.head.starts_with("POST /golden/category "),
+            request
+                .head
+                .starts_with("POST /domains/meta/golden/category "),
             "应请求 POST /golden：{}",
             request.head
         );
@@ -215,6 +219,8 @@ fn 四百错误体打印并退出非零() {
             file.to_str().expect("UTF-8"),
             "--entity",
             "category",
+            "--domain",
+            "meta",
         ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
@@ -254,6 +260,8 @@ fn 四百零一错误体打印并退出非零() {
             file.to_str().expect("UTF-8"),
             "--entity",
             "category",
+            "--domain",
+            "meta",
         ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
@@ -285,6 +293,8 @@ fn 无令牌不发请求且报错() {
             file.to_str().expect("UTF-8"),
             "--entity",
             "category",
+            "--domain",
+            "meta",
         ],
     );
     let _ = std::fs::remove_dir_all(&creds_dir);
@@ -325,6 +335,8 @@ fn 目录内多文件逐个提交() {
             dir.to_str().expect("UTF-8"),
             "--entity",
             "category",
+            "--domain",
+            "meta",
         ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
@@ -361,6 +373,8 @@ fn 基址环境变量生效拼出gw路径() {
             file.to_str().expect("UTF-8"),
             "--entity",
             "category",
+            "--domain",
+            "meta",
         ],
     );
     let requests = server.join().expect("假网关线程应正常结束");
@@ -370,7 +384,9 @@ fn 基址环境变量生效拼出gw路径() {
     assert_eq!(output.status.code(), Some(0), "成功应退出 0");
     assert_eq!(requests.len(), 1);
     assert!(
-        requests[0].head.starts_with("POST /gw/golden/category "),
+        requests[0]
+            .head
+            .starts_with("POST /gw/domains/meta/golden/category "),
         "基址环境变量应生效并拼出 /golden：{}",
         requests[0].head
     );
@@ -395,4 +411,31 @@ fn 缺少entity时报错并列出可用slug() {
     assert!(stderr.contains("category"), "{stderr}");
     assert!(stderr.contains("ontology"), "{stderr}");
     assert!(stderr.contains("golden"), "{stderr}");
+}
+
+#[test]
+fn 缺少domain时报错并列出可用域且不发请求() {
+    let dir = temp_dir("nodomain");
+    let file = dir.join("one.json");
+    std::fs::write(&file, pending("R1").to_string()).expect("应能写待判数据");
+
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &dir.join("missing-creds.json"),
+        &[
+            "golden",
+            "create",
+            file.to_str().expect("UTF-8"),
+            "--entity",
+            "category",
+        ],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(output.status.code(), Some(1), "缺少 --domain 应退出 1");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("缺少 --domain"), "{stderr}");
+    assert!(stderr.contains("meta"), "{stderr}");
+    assert!(stderr.contains("pay"), "{stderr}");
+    assert!(!stderr.contains("请求失败"), "{stderr}");
 }

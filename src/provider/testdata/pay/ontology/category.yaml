@@ -1,0 +1,11 @@
+# pay 域的范畴本体（与 meta 域同名 slug: category，验证域隔离）
+domain: pay
+slug: category
+entity: 支付范畴
+identity: {by: name, on_conflict: quarantine}
+id_prefix: MDM-PF-
+attributes:
+  name:  {type: string, required: true, unique: true}
+  label: {type: string, required: true}
+constraints:
+  - "label 不可为空"

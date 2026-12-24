@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-const sampleOntology = `slug: category
+const sampleOntology = `domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -25,31 +26,34 @@ constraints:
   - "label 不可为空"
 `
 
-// testdata/ontology 下三份本体夹具（范畴、本体、黄金记录）都可解析且 slug/id_prefix 正确。
+// testdata 下 meta/pay 两域的夹具都可解析且 domain/slug/entity/id_prefix 正确。
 func TestParseTestdataOntologyFixtures(t *testing.T) {
 	cases := []struct {
+		domain     string
 		file       string
 		slug       string
 		entity     string
 		idPrefix   string
 		constraint int
 	}{
-		{"category.yaml", "category", "范畴", "MDM-F-", 2},
-		{"ontology.yaml", "ontology", "本体", "MDM-O-", 2},
-		{"golden.yaml", "golden", "黄金记录", "MDM-G-", 2},
+		{"meta", "category.yaml", "category", "范畴", "MDM-F-", 2},
+		{"meta", "ontology.yaml", "ontology", "本体", "MDM-O-", 2},
+		{"meta", "golden.yaml", "golden", "黄金记录", "MDM-G-", 2},
+		{"pay", "category.yaml", "category", "支付范畴", "MDM-PF-", 1},
+		{"pay", "order.yaml", "order", "订单", "MDM-PO-", 1},
 	}
 	for _, tc := range cases {
-		t.Run(tc.slug, func(t *testing.T) {
-			raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "ontology", tc.file))
+		t.Run(tc.domain+"/"+tc.slug, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", tc.domain, "ontology", tc.file))
 			if err != nil {
 				t.Fatalf("ReadFile: %v", err)
 			}
 			ont, err := Parse(raw)
 			if err != nil {
-				t.Fatalf("Parse(%s): %v", tc.file, err)
+				t.Fatalf("Parse(%s/%s): %v", tc.domain, tc.file, err)
 			}
-			if ont.Slug != tc.slug || ont.Entity != tc.entity || ont.IDPrefix != tc.idPrefix {
-				t.Fatalf("解析结果 = slug:%q entity:%q id_prefix:%q", ont.Slug, ont.Entity, ont.IDPrefix)
+			if ont.Domain != tc.domain || ont.Slug != tc.slug || ont.Entity != tc.entity || ont.IDPrefix != tc.idPrefix {
+				t.Fatalf("解析结果 = domain:%q slug:%q entity:%q id_prefix:%q", ont.Domain, ont.Slug, ont.Entity, ont.IDPrefix)
 			}
 			if len(ont.ConstraintRules) != tc.constraint {
 				t.Fatalf("约束规则数 = %d, want %d", len(ont.ConstraintRules), tc.constraint)
@@ -58,11 +62,37 @@ func TestParseTestdataOntologyFixtures(t *testing.T) {
 	}
 }
 
-// 验收：ontology/category.yaml 可解析出 identity、attributes 与解析后的约束规则。
+// 同一 slug 在不同域是两份独立本体（domain + slug 唯一定位）。
+func TestParseSameSlugAcrossDomains(t *testing.T) {
+	pay := strings.Replace(sampleOntology, "domain: meta", "domain: pay", 1)
+	pay = strings.Replace(pay, "entity: 范畴", "entity: 支付范畴", 1)
+	metaOnt, err := Parse([]byte(sampleOntology))
+	if err != nil {
+		t.Fatalf("Parse meta: %v", err)
+	}
+	payOnt, err := Parse([]byte(pay))
+	if err != nil {
+		t.Fatalf("Parse pay: %v", err)
+	}
+	if metaOnt.Domain != "meta" || payOnt.Domain != "pay" {
+		t.Fatalf("domain = %q / %q", metaOnt.Domain, payOnt.Domain)
+	}
+	if metaOnt.Slug != "category" || payOnt.Slug != "category" {
+		t.Fatalf("slug = %q / %q", metaOnt.Slug, payOnt.Slug)
+	}
+	if metaOnt.Entity == payOnt.Entity {
+		t.Fatal("跨域同名 slug 应是两份独立本体")
+	}
+}
+
+// 验收：{domain}/ontology/category.yaml 可解析出 domain、identity、attributes 与解析后的约束规则。
 func TestParseValidOntology(t *testing.T) {
 	ont, err := Parse([]byte(sampleOntology))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
+	}
+	if ont.Domain != "meta" {
+		t.Fatalf("Domain = %q", ont.Domain)
 	}
 	if ont.Slug != "category" {
 		t.Fatalf("Slug = %q", ont.Slug)
@@ -118,7 +148,8 @@ func TestParseAcceptsArbitraryNonEmptyEntity(t *testing.T) {
 }
 
 func TestParseSupportsBlockAttributes(t *testing.T) {
-	raw := `slug: category
+	raw := `domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -157,6 +188,16 @@ func TestParseRejectsInvalidOntology(t *testing.T) {
 			name:    "entity 为空",
 			raw:     strings.Replace(sampleOntology, "entity: 范畴", "entity:   ", 1),
 			wantSub: "entity",
+		},
+		{
+			name:    "domain 缺失",
+			raw:     strings.Replace(sampleOntology, "domain: meta\n", "", 1),
+			wantSub: "domain",
+		},
+		{
+			name:    "domain 不合法",
+			raw:     strings.Replace(sampleOntology, "domain: meta", "domain: Meta_1", 1),
+			wantSub: "domain",
 		},
 		{
 			name:    "slug 缺失",
@@ -345,7 +386,8 @@ func TestNotEmptyConstraintOnOptionalAttribute(t *testing.T) {
 }
 
 func TestValidatePattern(t *testing.T) {
-	raw := `slug: category
+	raw := `domain: meta
+slug: category
 entity: 范畴
 identity:
   by: name
@@ -370,7 +412,8 @@ attributes:
 
 // list 属性：记录里必须是字符串数组、元素非空；「不可为空」＝数组非空。
 func TestValidateListType(t *testing.T) {
-	raw := `slug: golden
+	raw := `domain: meta
+slug: golden
 entity: 黄金记录
 identity:
   by: mdm_id

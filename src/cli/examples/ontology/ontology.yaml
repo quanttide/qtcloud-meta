@@ -1,5 +1,6 @@
 # examples/ontology/ontology.yaml —— 元云的核心本体之一：本体
 # 描述「本体」自身的属性：它声明哪个实体、按哪个字段认、锚点前缀是什么、约束有哪些。
+domain: meta
 slug: ontology
 entity: 本体
 identity: {by: name, on_conflict: quarantine}

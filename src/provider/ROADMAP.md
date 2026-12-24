@@ -1,8 +1,8 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0`，接口形状已冻结。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按实体 slug 分片的多本体主数据 MVP（范畴、本体、黄金记录三份本体；子命令 `process <slug>` / `rebuild-index <slug>`），以及 REST 风格主数据读写口（读面公开：`/ontology`（列举）、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden/{slug}` 同步校验处理、`PUT /ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+当前版本 `0.1.1-alpha.1`（领域隔离线 alpha 段）。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`，元云元数据、不属域）、按领域隔离的多本体主数据（本体顶层必填 `domain`，`domain` + `slug` 唯一定位一份本体；对象键 `{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`；子命令 `process <domain> <slug>` / `rebuild-index <domain> <slug>` / `migrate-domain`），以及按域隔离的 REST 读写口（`GET /domains`；读面公开：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`、`/domains/{domain}/golden/{slug}`、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；写面 `POST /domains/{domain}/golden/{slug}` 同步校验处理、`PUT /domains/{domain}/ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
 
-## 本版：`provider/v0.1.0`（正式版，已发）
+## 已完成（`provider/v0.1.0`：正式版，已发）
 
 - [x] 正式版发布：`internal/version` = `0.1.0`，CHANGELOG 新增 `provider/v0.1.0`（与 tag `provider/v0.1.0` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 交付能力复核：三份核心本体（范畴、本体、黄金记录）、本体按实体 slug 分片、读面公开与两条写口（`POST /golden/{slug}`、`PUT /ontology/{slug}`，均需身份云 Bearer）、约束语法白名单与 `list` 类型、`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`、子命令 `process` / `rebuild-index`
@@ -13,6 +13,15 @@
 - [x] 接口形状冻结：接口路径、字段、错误码全部冻结——本体按实体 slug 分片，写口 `POST /golden/{slug}` 与 `PUT /ontology/{slug}`（均需 Bearer），本体子集含 `slug` / `id_prefix` / `list` / 两类通用约束语法，`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`；此后只接受缺陷修复与文档改动
 - [x] 版本与文档：`internal/version` = `0.1.0-rc.1`，CHANGELOG 新增 `provider/v0.1.0-rc.1`（与 tag `provider/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 状态标注同步
 - [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
+
+## 已完成（`provider/v0.1.1-alpha.1`：领域隔离）
+
+- [x] 本体子集收顶层 `domain`：必填、格式 `[a-z][a-z0-9-]*`，不合规本体 400；`domain` + `slug` 唯一定位一份本体，`slug` 退成域内唯一。
+- [x] 对象键加域段，配置仍前缀制、域作为键前缀的一段（不写死域名）：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`（`index.json` 与 `{mdm_id}.json`）、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`；`inbox/` 与 `categories.json` 留根下。
+- [x] 路由加域段（读公开、写要 Bearer 不变）：`GET /domains`（从 `{domain}/ontology/` 目录判定，返回 `[{domain, ontologies:[slug…]}]`）、`GET /domains/{domain}/ontology`、`GET/PUT /domains/{domain}/ontology/{slug}`、`GET/POST /domains/{domain}/golden/{slug}`、`GET /domains/{domain}/golden/{slug}/index`、`GET /domains/{domain}/golden/{slug}/{mdm_id}`、`GET /domains/{domain}/mapping/{source_sys}/{source_id}`、`GET /domains/{domain}/quarantine`、`GET /domains/{domain}/quarantine/{name}`；`/healthz`、`/version`、`/me`、`/categories*` 不动；域名格式非法 400，域或本体不存在 404 `not_found`；旧无域路径不再服务。
+- [x] 子命令改为 `process <domain> <slug>`、`rebuild-index <domain> <slug>`；新增 `migrate-domain --domain <d> --slugs <slug,slug> [--sources <source_sys,source_sys>]`：把根下旧位置与指定来源的 mapping/quarantine 搬进 `{domain}/…`（先拷新键再删旧键，目标已存在跳过，幂等），不注入 `domain` 字段，搬完对该域每个 slug 重建索引，输出搬运对象数。
+- [x] 测试：本体子集收 `domain` 必填/格式与跨域同名 slug、路由加域段与 `/domains` 列举、跨域同名 slug 对象共存、`migrate-domain` 幂等与不注入 domain、旧无域路径 404；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
+- [x] 文档与版本：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 路由表/对象布局/环境变量同步；CHANGELOG 新增 `provider/v0.1.1-alpha.1`（写清破坏性：路径与对象键全变、旧路径不并存）；`internal/version` = `0.1.1-alpha.1`；夹具改为 `testdata/meta` 与 `testdata/pay` 两域。
 
 ## 下一版：`provider/v0.1.1`（领域隔离）
 

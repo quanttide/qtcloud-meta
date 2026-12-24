@@ -46,16 +46,16 @@ func (p *Processor) now() time.Time {
 	return time.Now()
 }
 
-// Process 一轮串行消费：列举 inbox/*.json 按对象名排序，按 slug 对应本体逐个处理。
+// Process 一轮串行消费：列举 inbox/*.json 按对象名排序，按 domain + slug 对应本体逐个处理。
 //
 // 本体或索引损坏时停止消费、不动任何 inbox 对象并返回错误；单条数据异常
 // 进 quarantine 并写 .error.json，随后删除 inbox 原对象。
-func (p *Processor) Process(slug string) (Result, error) {
-	ont, err := p.loadOntology(slug)
+func (p *Processor) Process(domain, slug string) (Result, error) {
+	ont, err := p.loadOntology(domain, slug)
 	if err != nil {
 		return Result{}, err
 	}
-	index, err := p.loadIndex(slug)
+	index, err := p.loadIndex(domain, slug)
 	if err != nil {
 		return Result{}, err
 	}
@@ -83,26 +83,26 @@ func (p *Processor) Process(slug string) (Result, error) {
 
 		rec, violation := parseInbox(raw)
 		if violation != nil {
-			if err := p.quarantineInbox(key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
+			if err := p.quarantineInbox(domain, key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
 				return res, err
 			}
 			res.Quarantined++
 			continue
 		}
 		if violation := ont.ValidateData(rec.Data); violation != nil {
-			if err := p.quarantineInbox(key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
+			if err := p.quarantineInbox(domain, key, raw, rec, violation.Rule, violation.Reason, now); err != nil {
 				return res, err
 			}
 			res.Quarantined++
 			continue
 		}
 
-		outcome, _, rule, reason, err := p.processRecord(ont, slug, index, rec, now)
+		outcome, _, rule, reason, err := p.processRecord(ont, domain, slug, index, rec, now)
 		if err != nil {
 			return res, err
 		}
 		if outcome == outcomeQuarantine {
-			if err := p.quarantineInbox(key, raw, rec, rule, reason, now); err != nil {
+			if err := p.quarantineInbox(domain, key, raw, rec, rule, reason, now); err != nil {
 				return res, err
 			}
 			res.Quarantined++
@@ -120,8 +120,14 @@ func (p *Processor) Process(slug string) (Result, error) {
 	return res, nil
 }
 
-func (p *Processor) loadOntology(slug string) (*ontology.Ontology, error) {
-	key := p.layout.OntologyKey(slug)
+func (p *Processor) loadOntology(domain, slug string) (*ontology.Ontology, error) {
+	if !ontology.ValidDomain(domain) {
+		return nil, fmt.Errorf("domain 不合法（仅允许 [a-z][a-z0-9-]*）：%q", domain)
+	}
+	if !validSlug(slug) {
+		return nil, fmt.Errorf("slug 不合法（仅允许 [a-z][a-z0-9-]*）：%q", slug)
+	}
+	key := p.layout.OntologyKey(domain, slug)
 	raw, found, err := p.st.Get(key)
 	if err != nil {
 		return nil, fmt.Errorf("读取本体 %s 失败：%w", key, err)
@@ -133,11 +139,15 @@ func (p *Processor) loadOntology(slug string) (*ontology.Ontology, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w，停止消费", err)
 	}
+	if ont.Domain != domain || ont.Slug != slug {
+		return nil, fmt.Errorf("本体 domain/slug 与路径不一致（本体 %s/%s，路径 %s/%s），停止消费",
+			ont.Domain, ont.Slug, domain, slug)
+	}
 	return ont, nil
 }
 
-func (p *Processor) loadIndex(slug string) (map[string]string, error) {
-	key := p.layout.IndexKey(slug)
+func (p *Processor) loadIndex(domain, slug string) (map[string]string, error) {
+	key := p.layout.IndexKey(domain, slug)
 	raw, found, err := p.st.Get(key)
 	if err != nil {
 		return nil, fmt.Errorf("读取索引 %s 失败：%w", key, err)
@@ -155,7 +165,7 @@ func (p *Processor) loadIndex(slug string) (map[string]string, error) {
 	return index, nil
 }
 
-func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map[string]string, rec InboxRecord, now time.Time) (outcome, mdmID, rule, reason string, err error) {
+func (p *Processor) processRecord(ont *ontology.Ontology, domain, slug string, index map[string]string, rec InboxRecord, now time.Time) (outcome, mdmID, rule, reason string, err error) {
 	fields := ont.KnownData(rec.Data)
 	idRaw, ok := fields[ont.Identity.By]
 	idVal, isStr := idRaw.(string)
@@ -167,7 +177,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 		src.SyncedAt = formatUTC(now)
 	}
 	nowStr := formatUTC(now)
-	mapKey := p.layout.MappingKey(rec.SourceSys, rec.SourceID)
+	mapKey := p.layout.MappingKey(domain, rec.SourceSys, rec.SourceID)
 
 	mapRaw, mapFound, err := p.st.Get(mapKey)
 	if err != nil {
@@ -179,7 +189,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 			return "", "", "", "", fmt.Errorf("解析映射 %s 失败：%w", mapKey, err)
 		}
 		id := mapping.MDMID
-		gkey := p.layout.GoldenKey(slug, id)
+		gkey := p.layout.GoldenKey(domain, slug, id)
 		g, gFound, err := p.getGolden(gkey)
 		if err != nil {
 			return "", "", "", "", err
@@ -194,7 +204,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 			if err := p.putGolden(gkey, g); err != nil {
 				return "", "", "", "", err
 			}
-			if err := p.setIndex(slug, index, idVal, id); err != nil {
+			if err := p.setIndex(domain, slug, index, idVal, id); err != nil {
 				return "", "", "", "", err
 			}
 			return outcomeMerged, id, "", "", nil
@@ -208,14 +218,14 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 		if err := p.putGolden(gkey, g); err != nil {
 			return "", "", "", "", err
 		}
-		if err := p.setIndex(slug, index, idVal, id); err != nil {
+		if err := p.setIndex(domain, slug, index, idVal, id); err != nil {
 			return "", "", "", "", err
 		}
 		return outcomeCreated, id, "", "", nil
 	}
 
 	if id, hit := index[idVal]; hit {
-		gkey := p.layout.GoldenKey(slug, id)
+		gkey := p.layout.GoldenKey(domain, slug, id)
 		g, gFound, err := p.getGolden(gkey)
 		if err != nil {
 			return "", "", "", "", err
@@ -233,7 +243,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 		if err := p.putGolden(gkey, g); err != nil {
 			return "", "", "", "", err
 		}
-		if err := p.setIndex(slug, index, idVal, id); err != nil {
+		if err := p.setIndex(domain, slug, index, idVal, id); err != nil {
 			return "", "", "", "", err
 		}
 		if err := p.putMapping(mapKey, Mapping{MDMID: id, SourceSys: rec.SourceSys, SourceID: rec.SourceID}); err != nil {
@@ -243,7 +253,7 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 	}
 
 	// 未命中：新建写序 counter 取号 → mapping 占位 → 黄金记录 → index。
-	id, err := p.allocateMDMID(slug, ont.IDPrefix)
+	id, err := p.allocateMDMID(domain, slug, ont.IDPrefix)
 	if err != nil {
 		return "", "", "", "", err
 	}
@@ -251,18 +261,18 @@ func (p *Processor) processRecord(ont *ontology.Ontology, slug string, index map
 		return "", "", "", "", err
 	}
 	g := newGolden(id, fields, src, nowStr)
-	gkey := p.layout.GoldenKey(slug, id)
+	gkey := p.layout.GoldenKey(domain, slug, id)
 	if err := p.putGolden(gkey, g); err != nil {
 		return "", "", "", "", err
 	}
-	if err := p.setIndex(slug, index, idVal, id); err != nil {
+	if err := p.setIndex(domain, slug, index, idVal, id); err != nil {
 		return "", "", "", "", err
 	}
 	return outcomeCreated, id, "", "", nil
 }
 
-func (p *Processor) allocateMDMID(slug, prefix string) (string, error) {
-	key := p.layout.CounterKey(slug)
+func (p *Processor) allocateMDMID(domain, slug, prefix string) (string, error) {
+	key := p.layout.CounterKey(domain, slug)
 	raw, found, err := p.st.Get(key)
 	if err != nil {
 		return "", fmt.Errorf("读取计数器 %s 失败：%w", key, err)
@@ -320,7 +330,7 @@ func (p *Processor) putMapping(key string, m Mapping) error {
 	return nil
 }
 
-func (p *Processor) setIndex(slug string, index map[string]string, idVal, mdmID string) error {
+func (p *Processor) setIndex(domain, slug string, index map[string]string, idVal, mdmID string) error {
 	if index[idVal] == mdmID {
 		return nil
 	}
@@ -329,7 +339,7 @@ func (p *Processor) setIndex(slug string, index map[string]string, idVal, mdmID 
 	if err != nil {
 		return fmt.Errorf("序列化索引失败：%w", err)
 	}
-	key := p.layout.IndexKey(slug)
+	key := p.layout.IndexKey(domain, slug)
 	if err := p.st.Put(key, raw); err != nil {
 		return fmt.Errorf("写索引 %s 失败：%w", key, err)
 	}
@@ -337,10 +347,11 @@ func (p *Processor) setIndex(slug string, index map[string]string, idVal, mdmID 
 }
 
 // quarantineObject 写入隔离对象与 .error.json；base 是隔离对象名去掉时间戳与 .json 的前缀。
-func (p *Processor) quarantineObject(base, sourceObject string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) (string, error) {
+func (p *Processor) quarantineObject(domain, base, sourceObject string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) (string, error) {
 	ts := now.UTC().Format("20060102T150405Z")
-	qKey := p.layout.QuarantinePrefix + base + "_" + ts + ".json"
-	eKey := p.layout.QuarantinePrefix + base + "_" + ts + ".error.json"
+	qPrefix := p.layout.QuarantinePrefixFor(domain)
+	qKey := qPrefix + base + "_" + ts + ".json"
+	eKey := qPrefix + base + "_" + ts + ".error.json"
 
 	if err := p.st.Put(qKey, raw); err != nil {
 		return "", fmt.Errorf("写隔离对象 %s 失败：%w", qKey, err)
@@ -364,9 +375,9 @@ func (p *Processor) quarantineObject(base, sourceObject string, raw []byte, rec 
 }
 
 // quarantineInbox 把一条 inbox 对象移入隔离区并删除原对象。
-func (p *Processor) quarantineInbox(objKey string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) error {
+func (p *Processor) quarantineInbox(domain, objKey string, raw []byte, rec InboxRecord, rule, reason string, now time.Time) error {
 	base := strings.TrimSuffix(path.Base(objKey), ".json")
-	if _, err := p.quarantineObject(base, objKey, raw, rec, rule, reason, now); err != nil {
+	if _, err := p.quarantineObject(domain, base, objKey, raw, rec, rule, reason, now); err != nil {
 		return err
 	}
 	if err := p.st.Delete(objKey); err != nil {

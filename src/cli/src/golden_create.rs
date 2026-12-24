@@ -1,4 +1,5 @@
-//! 黄金记录提交：读本地待判数据 JSON，逐条按 `--entity <slug>` 提交 `POST <基址>/golden/{slug}`。
+//! 黄金记录提交：读本地待判数据 JSON，逐条按 `--entity <slug>` 与 `--domain <domain>`
+//! 提交 `POST <基址>/domains/{domain}/golden/{slug}`。
 //!
 //! 输入形状与 `golden validate` 一致：一条对象、对象数组，或目录内全部 `.json`
 //! （按文件名排序）。每条 JSON 原样作为请求体发到 provider，由服务端做判断与处理：
@@ -133,8 +134,9 @@ fn parse_accepted(body: &str) -> Result<Accepted, String> {
     })
 }
 
-/// 执行 `golden create`：先校验 `--entity`、取令牌（没有就不发请求），再逐条 POST 并汇总。
-pub fn run(files: &[PathBuf], entity: Option<&str>) -> Result<(), String> {
+/// 执行 `golden create`：先校验 `--entity` 与 `--domain`、取令牌（没有就不发请求），
+/// 再逐条 POST 并汇总。
+pub fn run(files: &[PathBuf], entity: Option<&str>, domain: Option<&str>) -> Result<(), String> {
     let Some(entity) = entity.map(str::trim).filter(|value| !value.is_empty()) else {
         let slugs = ontology::builtin_slugs().join("、");
         return Err(format!(
@@ -146,11 +148,25 @@ pub fn run(files: &[PathBuf], entity: Option<&str>) -> Result<(), String> {
             "--entity 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{entity}」"
         ));
     }
+    let Some(domain) = domain.map(str::trim).filter(|value| !value.is_empty()) else {
+        let domains = ontology::known_domains().join("、");
+        return Err(format!(
+            "缺少 --domain <domain>：指定域后再提交（可用：{domains}）"
+        ));
+    };
+    if !ontology::is_valid_domain(domain) {
+        return Err(format!(
+            "--domain 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{domain}」"
+        ));
+    }
     let base = whoami::base_url();
     let issuer = whoami::auth_issuer(&base);
     let token = whoami::token(&issuer)?;
     let client = whoami::http_client()?;
-    let endpoint = format!("{}/golden/{entity}", base.trim_end_matches('/'));
+    let endpoint = format!(
+        "{}/domains/{domain}/golden/{entity}",
+        base.trim_end_matches('/')
+    );
 
     let submissions = collect_submissions(files)?;
     if submissions.is_empty() {
