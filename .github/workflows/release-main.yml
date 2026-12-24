@@ -1,0 +1,36 @@
+# 主仓正式版发布页：推送 tag（`v*`，如 v0.1.0）时建 GitHub Release。
+#
+# 为什么由 Actions 建而不是本地 `gh release create`：本机 github.com 直连不通、
+# 也没有可用代理，设备码流程走不通；Actions 自带 GITHUB_TOKEN，权限够建发布页。
+# 各端位的发布页仍由各自流水线建（release-cli.yml 等），本文件只管主仓级 tag。
+
+name: release-main
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: ensure release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "qtcloud-meta $RELEASE_TAG" --generate-notes
+      - name: mark prerelease when applicable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          case "$RELEASE_TAG" in
+            *-alpha*|*-beta*|*-rc*) gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease ;;
+            *) gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false ;;
+          esac
