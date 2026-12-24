@@ -8,7 +8,7 @@
 
 - [x] 正式版发布：`Cargo.toml` / `Cargo.lock` → `0.1.0`，CHANGELOG 新增 `## [0.1.0] - 2026-12-24`（与 tag `cli/v0.1.0` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 交付能力复核：`ontology validate` / `ontology list` / `ontology get` / `ontology update`、`golden validate` / `golden create`、`whoami`、`paradigm`（`within` / `between`）、`property calibrate`；对应 provider 契约（三份核心本体、按实体 slug 分片、读面公开与两条写口、约束语法白名单与 `list` 类型、`^MDM-[A-Z]{1,2}-\d{6}$`）
-- [x] 文档状态标注同步：`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 当前版本改为 `0.1.0`；接口形状自此冻结，0.1.1 起只收非阻塞缺陷
+- [x] 文档状态标注同步：`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 当前版本改为 `0.1.0`；0.1.0 线内接口形状冻结；下一版 0.1.1 线承载领域（domain）隔离——属破坏性改动，见下
 
 ## 已完成（`cli/v0.1.0-rc.1`：接口形状冻结）
 
@@ -16,16 +16,12 @@
 - [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.0-rc.1`，CHANGELOG 新增 `## [0.1.0-rc.1] - 2026-12-24`（与 tag `cli/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 状态标注同步；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
 
-## 下一版：`0.1.1`（只收非阻塞缺陷）
-
-- 只收非阻塞缺陷（文案、样式、内部命名、注释）；子命令名、参数与报告字段不变。
-
-## 下一版：`cli/v0.2.0`（领域隔离）
+## 下一版：`cli/v0.1.1`（领域隔离）
 
 - `ontology validate` 校顶层 `domain`：缺 `domain` 或格式不合 `[a-z][a-z0-9-]*` 即不合规；`slug` 退成域内唯一
 - `ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain <domain>`：写命令（`update`、`create`）必填；`ontology update` 以文件内 `domain` + `slug` 定目标路径，`--domain` 与文件不一致时本地报错
 - `whoami`、`paradigm within/between`、`property calibrate`、`golden validate` 不变
-- 文档与测试同步；版本线：`0.2.0-alpha.1` → `0.2.0-beta.1` → `0.2.0-rc.1` → `0.2.0`
+- 文档与测试同步；版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
 
 ## 已完成（beta 段收尾：`cli/v0.1.0-beta.6`，自举三份本体与通用约束）
 

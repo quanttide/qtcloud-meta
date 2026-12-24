@@ -6,7 +6,7 @@
 
 - [x] 正式版发布：`internal/version` = `0.1.0`，CHANGELOG 新增 `provider/v0.1.0`（与 tag `provider/v0.1.0` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 交付能力复核：三份核心本体（范畴、本体、黄金记录）、本体按实体 slug 分片、读面公开与两条写口（`POST /golden/{slug}`、`PUT /ontology/{slug}`，均需身份云 Bearer）、约束语法白名单与 `list` 类型、`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`、子命令 `process` / `rebuild-index`
-- [x] 文档状态标注同步：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、`docs/dev-guide/index.md`、`docs/index.md`、`docs/user-guide/index.md`、README 当前版本改为 `0.1.0`；接口形状自此冻结，0.1.1 起只收非阻塞缺陷
+- [x] 文档状态标注同步：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、`docs/dev-guide/index.md`、`docs/index.md`、`docs/user-guide/index.md`、README 当前版本改为 `0.1.0`；0.1.0 线内接口形状冻结；下一版 0.1.1 线承载领域（domain）隔离——属破坏性改动，见下
 
 ## 已完成（`provider/v0.1.0-rc.1`：接口形状冻结）
 
@@ -14,18 +14,14 @@
 - [x] 版本与文档：`internal/version` = `0.1.0-rc.1`，CHANGELOG 新增 `provider/v0.1.0-rc.1`（与 tag `provider/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 状态标注同步
 - [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
 
-## 下一版：`0.1.1`（只收非阻塞缺陷）
-
-- 只收非阻塞缺陷（文案、样式、内部命名、注释）；接口路径、字段、错误码不变，0.1.1 起不做接口变更。
-
-## 下一版：`provider/v0.2.0`（领域隔离）
+## 下一版：`provider/v0.1.1`（领域隔离）
 
 - 本体子集收顶层 `domain`（`[a-z][a-z0-9-]*`，必填）：`domain` + `slug` 唯一定位一份本体，`slug` 退成域内唯一
 - 对象键加域段：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`
 - 路由加域段：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`（`GET` 读、`PUT` 写）、`/domains/{domain}/golden/{slug}`（`GET` 列举、`POST` 提交）、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；新增 `GET /domains` 列域；`/healthz`、`/version`、`/me`、`/categories*` 不动
 - `migrate-domain` 子命令：按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器；硬切不保兼容，CHANGELOG 写清迁移步骤
 - 先行两域：`meta`（元云自己的三份本体与 20 条范畴记录）、`pay`（支付云九份本体、38 条术语、3 条商品记录）
-- 版本线：`0.2.0-alpha.1` → `0.2.0-beta.1` → `0.2.0-rc.1` → `0.2.0`（判据见仓根 `TODO.md`）
+- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（判据见仓根 `TODO.md`）
 - 不做：不加租户鉴权与域级权限、不引第二套存储、不为旧路径留兼容期
 
 ## 已完成（beta 段收尾：`0.1.0-beta.6`，自举多本体 + 按 slug 分片）
