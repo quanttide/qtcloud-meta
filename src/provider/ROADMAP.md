@@ -18,6 +18,16 @@
 
 - 只收非阻塞缺陷（文案、样式、内部命名、注释）；接口路径、字段、错误码不变，0.1.1 起不做接口变更。
 
+## 下一版：`provider/v0.2.0`（领域隔离）
+
+- 本体子集收顶层 `domain`（`[a-z][a-z0-9-]*`，必填）：`domain` + `slug` 唯一定位一份本体，`slug` 退成域内唯一
+- 对象键加域段：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`
+- 路由加域段：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`（`GET` 读、`PUT` 写）、`/domains/{domain}/golden/{slug}`（`GET` 列举、`POST` 提交）、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；新增 `GET /domains` 列域；`/healthz`、`/version`、`/me`、`/categories*` 不动
+- `migrate-domain` 子命令：按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器；硬切不保兼容，CHANGELOG 写清迁移步骤
+- 先行两域：`meta`（元云自己的三份本体与 20 条范畴记录）、`pay`（支付云九份本体、38 条术语、3 条商品记录）
+- 版本线：`0.2.0-alpha.1` → `0.2.0-beta.1` → `0.2.0-rc.1` → `0.2.0`（判据见仓根 `TODO.md`）
+- 不做：不加租户鉴权与域级权限、不引第二套存储、不为旧路径留兼容期
+
 ## 已完成（beta 段收尾：`0.1.0-beta.6`，自举多本体 + 按 slug 分片）
 
 - [x] 本体文件新增顶层 `slug`（`[a-z][a-z0-9-]*`）与 `id_prefix`（`^MDM-[A-Z]{1,2}-$`）并纳入子集校验；`entity` 非空即可、不再硬编码；属性类型加 `list`（字符串数组、元素非空，YAML 不带 `values`）；约束改为两类通用语法（`<属性> 不可为空`、`<enum属性>=<取值> 时 <属性> 必填`），本体校验核对属性与枚举取值、记录校验执行规则，`list` 的「不可为空」＝数组非空。

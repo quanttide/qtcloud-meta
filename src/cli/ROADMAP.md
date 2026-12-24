@@ -20,6 +20,13 @@
 
 - 只收非阻塞缺陷（文案、样式、内部命名、注释）；子命令名、参数与报告字段不变。
 
+## 下一版：`cli/v0.2.0`（领域隔离）
+
+- `ontology validate` 校顶层 `domain`：缺 `domain` 或格式不合 `[a-z][a-z0-9-]*` 即不合规；`slug` 退成域内唯一
+- `ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain <domain>`：写命令（`update`、`create`）必填；`ontology update` 以文件内 `domain` + `slug` 定目标路径，`--domain` 与文件不一致时本地报错
+- `whoami`、`paradigm within/between`、`property calibrate`、`golden validate` 不变
+- 文档与测试同步；版本线：`0.2.0-alpha.1` → `0.2.0-beta.1` → `0.2.0-rc.1` → `0.2.0`
+
 ## 已完成（beta 段收尾：`cli/v0.1.0-beta.6`，自举三份本体与通用约束）
 
 - [x] 本体改为三份自举正本：`examples/ontology/category.yaml`（范畴，slug: category、id_prefix: MDM-F-）、`ontology.yaml`（本体，slug: ontology、id_prefix: MDM-O-）、`golden.yaml`（黄金记录，slug: golden、id_prefix: MDM-G-）；删掉旧示例本体；内建快照与全部测试夹具、文档示例换成三份本体 + 从 `src/provider/testdata/categories.json` 抽的范畴记录。

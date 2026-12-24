@@ -51,3 +51,49 @@
 - [x] 各端位正式 tag：`provider/v0.1.0`、`site/v0.1.0`、`cli/v0.1.0`、`lite/v0.1.0`、`studio/v0.1.0` 与主仓 `v0.1.0`（studio 只打 tag，上线归 `0.1.1`）
 - [x] 线上回读三处：`/version` 为 `0.1.0` 与 tag 同号、站点与 lite 均 200、网关端点通；crates.io `qtcloud-meta-cli 0.1.0`
 - [x] 平台仓应用表（`cli/v0.1.0`）与根 CHANGELOG（`[Unreleased]` 记一条）收口
+
+
+## 0.2.0 线的预发布晋级（领域隔离）
+
+下一版是 `0.2.0`：给元云加**领域（domain）隔离**，让同一套事实准入层承接多朵云而不撞名。0.1.0 线已收口，这条线按同样的四段走：`0.2.0-alpha.N` → `0.2.0-beta.1` → `0.2.0-rc.1` → `0.2.0` 正式版。
+
+### 要解决的问题
+
+slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云再建「订单」就得改路径，连本体、黄金记录、映射一起迁。加一层域，`slug` 只在域内唯一。
+
+### 形状（已定）
+
+- 本体文件顶层新增 `domain`（`[a-z][a-z0-9-]*`，必填）——`domain` 与 `slug` 一起唯一定位一份本体。
+- 对象键加域段：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`。
+- REST 路径加域段：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`（读、`PUT` 写）、`/domains/{domain}/golden/{slug}`（列举、`POST` 提交）、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；另加 `GET /domains` 列已存在的域。元云自己的 `/healthz`、`/version`、`/me`、`/categories*` 不动——它们是元云的元数据，不属任何域。
+- 两个域先行：`meta`（元云自己的范畴、本体、黄金记录）与 `pay`（支付云的九份本体）。
+- **硬切不保兼容**（0.x 允许破坏性）：旧路径不并存；迁移由 provider 的 `migrate-domain` 子命令一次做完，CHANGELOG 写清迁移步骤。
+- 不新增数据库、不引入第二套存储、不加租户鉴权：域只是键与路径上的一层；谁能写仍由身份云判。
+
+### alpha 段（provider 与 cli 先行）
+
+- [ ] provider `0.2.0-alpha.1`：本体子集收 `domain`（必填、格式校验）；对象键与路由加域段；`GET /domains`；`migrate-domain` 子命令（按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器）；测试与文档同步
+- [ ] cli `0.2.0-alpha.1`：`ontology validate` 校 `domain`；`ontology list` / `ontology get` / `ontology update` 与 `golden create` 加 `--domain`（写命令必填，读命令可省）；`ontology update` 以文件内 `domain` + `slug` 定目标；测试与文档同步
+
+**升 beta 的判据**：provider 与 cli 的域形状落地、测试全绿；桶里 `meta` 与 `pay` 两域迁移完成且读回与迁移前一致；网关新路由登记生效。
+
+### beta 段
+
+- [ ] site：介绍页与文档说明域隔离与两域现状（不改页面结构）
+- [ ] lite：读面仍走 `/categories*`（元云元数据、域外），路径不动；文档补一句域说明
+- [ ] studio：三页加域选择（默认 `meta`，可选 `pay`），读面路径改 `/domains/{domain}/…`
+- [ ] 文档全线同步：规格的对象布局与路径、api-references 路径表、dev-guide、user-guide、两份 README、支付云规格仓本体索引里的路径示例
+- [ ] 数据：`meta` 域三份本体 + 20 条范畴记录；`pay` 域九份本体 + 38 条术语 + 3 条商品记录，全部读回核对
+
+**升 rc 的判据**：两域与三中心口径一致；五端位与主仓版本同号；仓内与文档无旧路径残留。
+
+### rc 段
+
+- [ ] 只改缺陷与文档；域路径、字段、错误码冻结
+- [ ] 各端位 CHANGELOG 收口到 `0.2.0-rc.1`，版本号与 tag 三处同号
+- [ ] 观察期无阻塞缺陷（口径同 0.1.0 rc 段：线上不可用、版本不同号、写口鉴权漏或写成功读不回、文档把没做写成已做）
+
+### 正式版 `0.2.0`
+
+- [ ] 五个端位 tag + 主仓 `v0.2.0`；线上回读（`/version` 同号、`/domains` 与两域读口通）
+- [ ] 平台仓应用表与根 CHANGELOG 收口
