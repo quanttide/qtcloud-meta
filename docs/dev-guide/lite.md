@@ -2,7 +2,7 @@ lite 开发指南（网页版只读站）
 
 项 内容
 端位 lite（包名 `qtcloud-meta-lite`，Vite + React + TypeScript 网页版只读站）
-状态 已上线 `https://lite.meta.cloud.quanttide.com`（静态站，数据从网关 `GET /qtcloud-meta/categories` 读取），当前版本 `lite/v0.1.0`
+状态 已上线 `https://lite.meta.cloud.quanttide.com`（静态站，数据从网关 `GET /qtcloud-meta/categories` 读取；元云元数据、不属域），当前版本 `lite/v0.1.1-beta.1`
 工程位置 `src/lite/`
 事实源 `src/lite/src/` 源码、`src/lite/package.json`、`src/lite/vite.config.ts`、`src/lite/vitest.config.ts`、`src/lite/eslint.config.js`；包内 [README.md](../../src/lite/README.md)、[CHANGELOG.md](../../src/lite/CHANGELOG.md)、[ROADMAP.md](../../src/lite/ROADMAP.md)
 对应接口参考 [api-references/lite.md](../api-references/lite.md)
@@ -18,7 +18,8 @@ lite 开发指南（网页版只读站）
 · 量潮元云的网页版只读展示站：Vite + React + TypeScript 单页应用，产物进 `dist/`，静态托管在 `https://lite.meta.cloud.quanttide.com`。
 · 只读展示两页：首页（一句定位 + 「标准范畴」入口）、标准范畴页（两个九宫格 18 格 + Context、Archive 两种不占格资产）。
 · 只消费、只展示：范畴的维护在 studio（见 [studio 交互设计](studio.md)），lite 不写任何东西。
-· 数据全部来自标准 API 网关 `GET https://api.quanttide.com/qtcloud-meta/categories`；页面不内置数据、不硬编码 18 格的名称与中文名。
+- 数据全部来自标准 API 网关 `GET https://api.quanttide.com/qtcloud-meta/categories`；页面不内置数据、不硬编码 18 格的名称与中文名。
+- 域：`/categories*` 是元云自己的元数据，不属任何域（`0.1.1` 起读面路径不变）；若后续要读某域的黄金记录或本体，路径按 `/domains/{domain}/…` 走。
 
 1.2 边界
 

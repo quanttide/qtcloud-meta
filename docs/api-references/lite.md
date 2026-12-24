@@ -4,7 +4,7 @@ lite 接口参考（只消费的只读接口）
 端位 lite（包名 `qtcloud-meta-lite`，网页版只读站）
 接口类型 只消费；本身不提供任何服务端接口
 消费对象 provider 只读端点，经标准 API 网关 `https://api.quanttide.com/qtcloud-meta`
-现状 lite 从 `GET /qtcloud-meta/categories` 取整份标准范畴渲染；不读内置数据、不调用写接口；当前版本 `lite/v0.1.0`
+现状 lite 从 `GET /qtcloud-meta/categories` 取整份标准范畴渲染；不读内置数据、不调用写接口；当前版本 `lite/v0.1.1-beta.1`
 事实源 接口形状取自 `src/provider/internal/api/{categories,cors,response}.go` 与 [src/provider/README.md](../../src/provider/README.md)；样本内容取自 [src/provider/testdata/categories.json](../../src/provider/testdata/categories.json)；消费侧代码在 `src/lite/src/{models.ts,categories.ts}`
 对应开发指南 [dev-guide/lite.md](../dev-guide/lite.md)
 
@@ -17,6 +17,7 @@ lite 接口参考（只消费的只读接口）
 · lite 只消费，不提供任何服务端接口：没有 `/lite/*` 路由，也不为它新增服务端端点。
 · 消费面是只读 GET：`GET /qtcloud-meta/categories`（整份标准范畴，必需）；另有可选自检端点 `GET /qtcloud-meta/version`、`GET /qtcloud-meta/healthz`；provider 还提供 `GET /qtcloud-meta/categories/{name}`（单条范畴），现行展示页不调用。
 · 免鉴权：范畴端点公开，不要求也不读取 `Authorization`；lite 不做登录。
+· 域：`/categories` 与 `/categories/{name}` 是元云自己的元数据，不属任何域（`0.1.1` 起读取路径不变）；若后续要读某域黄金记录或本体，路径按 `/domains/{domain}/…` 走。
 · 数据正本：provider 存储桶 `qtcloud-meta-provider` 的对象 `categories.json`；provider 启动时把该对象加载一次并缓存，请求时不再回源对象存储；对象尚未上传时进程照常启动，`/categories` 与 `/categories/{name}` 回 404 `not_found`。样本与口径参照 [categories.json](../../src/provider/testdata/categories.json)。
 · lite 不直连 OSS（无 OSS 凭证），也不直连 FC，只通过网关请求 provider。
 

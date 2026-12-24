@@ -25,6 +25,7 @@ npm run preview  # vite preview --host 0.0.0.0
 ## 接口与构建期变量
 
 - 数据面：`GET https://api.quanttide.com/qtcloud-meta/categories`（整份标准范畴），公开只读、免鉴权；契约见 [`docs/api-references/lite.md`](../../docs/api-references/lite.md)，字段以 `src/provider/testdata/categories.json` 为准。
+- 域：范畴端点 `/categories*` 是元云自己的元数据，不属任何域（`0.1.1` 起读取路径不变）；若后续要读某域的黄金记录或本体，路径按 `/domains/{domain}/…` 走。
 - 基址不在页面里硬编码：构建期变量 `QTCLOUD_META_PROVIDER_URL`（不带 `VITE_` 前缀，仓库约定）由 workflow 注入，`vite.config.ts` 的 `injectEnv` 经 `define` 映射进 `import.meta.env`；本地未设时默认指向 `https://api.quanttide.com/qtcloud-meta`。
 - 页面按接口给的数据渲染，不硬编码 18 格的名称与中文名；加载中、错误（含 404/500）、空数据三态分开呈现，错误态可点「重试」重取。
 

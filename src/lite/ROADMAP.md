@@ -1,10 +1,15 @@
 # ROADMAP — qtcloud-meta lite
 
-当前版本 `lite/v0.1.0`（正式版）：量潮元云的网页版只读展示站（Vite + React + TS），已切到网关接口——首页与标准范畴（两个九宫格 18 格 + Context、Archive）全部从 `GET /qtcloud-meta/categories` 取数，带加载态、错误态（可重试）与空数据态。`beta.1` 起随整仓进入 beta（首屏副标题与 `<title>`/description 对齐形式化智能口径）；`rc.1` 起接口形状冻结，版本线与其余四个端位同号；`0.1.0` 为正式版。
+当前版本 `lite/v0.1.1-beta.1`（领域隔离）：量潮元元的网页版只读展示站（Vite + React + TS），已切到网关接口——首页与标准范畴（两个九宫格 18 格 + Context、Archive）全部从 `GET /qtcloud-meta/categories` 取数，带加载态、错误态（可重试）与空数据态。`0.1.1-beta.1` 补一句域说明：范畴端点是元云元数据、不属任何域，读面路径不动。
 
 版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增（`alpha.N` → `beta.N` → `rc.N`），不跳 minor；只有页面路由、数据结构与旧版不兼容时才升 minor。
 
-## 本版：`lite/v0.1.0`（正式版）
+## 本版：`lite/v0.1.1-beta.1`（领域隔离）
+
+- [x] 读面仍走 `/categories` 与 `/categories/{name}`（元云元数据、不属任何域），路径不动；README 与 `docs/api-references/lite.md`、`docs/dev-guide/lite.md` 补一句域说明
+- [x] 本版无代码改动；`package.json` 版本 `0.1.0` → `0.1.1-beta.1`，CHANGELOG 新增 `## [lite/v0.1.1-beta.1] - 2026-12-24`
+
+## 上版：`lite/v0.1.0`（正式版）
 
 - 正式版交付：网页版只读站接入标准 API 网关，读标准范畴（`GET /qtcloud-meta/categories`）；数据面的本体与黄金记录读面（`/ontology`、`/golden/{slug}`）已随接口冻结就绪，站点侧当前只消费范畴；加载 / 错误（可重试）/ 空数据三态齐。
 - 接口形状冻结：黄金记录与本体路径按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/*`），核心本体为三份——范畴（`category`）、本体（`ontology`）、黄金记录（`golden`）；此后只接受缺陷修复与文档改动。
@@ -30,12 +35,10 @@
 - [x] 删除内置 `src/data/category.ts` 与整个 Taro 工程；页面不硬编码 18 格的名称与中文名。
 - [x] 发布链路：`lite/*` tag → `.github/workflows/deploy-lite.yml`，域名 `https://lite.meta.cloud.quanttide.com`。
 
-## 下一版：`lite/v0.1.1`（领域隔离）
+## 本线剩余（lite/v0.1.1 其余项）
 
-- 读面仍走 `/categories` 与 `/categories/{name}`（元云元数据，不属任何域），路径不动
-- 文档与 README 补一句域说明；若后续要读某域的黄金记录，路径按 `/domains/{domain}/…`
 - 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
-- 本线同时收原 `0.1.1` 计划里的项：
+- 本线其余项：
   - 若主数据读面（黄金记录、映射、索引）与只读工作台定稿，评估「实例只读查询」页是否入站；不在页面里做写操作。
   - 按需接 `GET /categories/{name}` 做单格详情或校验；当前展示页一次取整份，不逐格请求。
 
