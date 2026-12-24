@@ -24,6 +24,7 @@
 
 ## 三、文档导航
 
+- [引论：它、我、AI](intro/index.md)：这份系统与创始人、与 AI 的关系；为什么先立核心本体，为什么这是迈向形式化智能的第一步。
 - [用户指南](user-guide/index.md)：从使用者角度走完主数据接入与范式分析两个过程。
 - [开发指南](dev-guide/index.md)：仓库现状、对象布局、本体文件规范、识别与合并流程、技术选型与日常维护任务。
 - 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜已实现 rc.1）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（网页版只读展示工程与数据层）
