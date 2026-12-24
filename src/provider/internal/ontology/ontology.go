@@ -228,6 +228,9 @@ func Parse(raw []byte) (*Ontology, error) {
 		if attr.Type == "list" && len(attr.Values) > 0 {
 			return nil, fmt.Errorf("本体无效：list 属性 %s 不带 values", name)
 		}
+		if attr.Type == "list" && attr.Pattern != "" {
+			return nil, fmt.Errorf("本体无效：list 属性 %s 不带 pattern", name)
+		}
 	}
 	rules := make([]ConstraintRule, 0, len(ont.Constraints))
 	for _, c := range ont.Constraints {

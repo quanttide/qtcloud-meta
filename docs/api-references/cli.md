@@ -2,9 +2,9 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.1-beta.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）；四条分析/本体校验命令，外加本体写入/读列表/读原文 `ontology update` / `ontology list` / `ontology get`、黄金记录校验/提交 `golden validate` / `golden create` 与 `whoami` 账号查询可用；提交后的校验、合并、进隔离与索引和服务端本体校验都在服务端完成
-接口类型 本地命令行；分析与 `golden validate` 纯本地计算；`golden create` 按域与实体 slug 逐条 `POST` 网关 `/domains/{domain}/golden/{slug}` 提交待判数据；`ontology update` 按文件内 `domain` + `slug` 把本体原文整份 `PUT` 到网关 `/domains/{domain}/ontology/{slug}`；`ontology list` 只读查网关 `/domains`（全部域）或 `/domains/{domain}/ontology`（该域），`ontology get` 只读查 `/domains/{domain}/ontology/{slug}`；`whoami` 只读查网关 `/me`
-事实源 `src/cli/src/main.rs`、`src/cli/src/golden.rs`、`src/cli/src/golden_create.rs`、`src/cli/src/ontology_update.rs`、`src/cli/src/ontology_read.rs`、`src/cli/src/whoami.rs` 与 `src/cli/src/paradigm/` 代码；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
+状态 已实现并发布 0.1.1-beta.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）；四条分析/本体校验命令，外加本体写入/读列表/读原文 `ontology update` / `ontology list` / `ontology get`、黄金记录校验/提交/只读 `golden validate` / `golden create` / `golden list` / `golden get` / `golden index`、映射与隔离区只读 `mapping get` / `quarantine list` / `quarantine get`、`whoami` 账号查询与 `--version` 版本查询可用；提交后的校验、合并、进隔离与索引和服务端本体校验都在服务端完成
+接口类型 本地命令行；分析与 `golden validate` 默认纯本地计算，`golden validate --domain/--entity` 只读向服务端取本体，`--pending` 校待判数据外壳；`golden create` 按域与实体 slug 逐条 `POST` 网关 `/domains/{domain}/golden/{slug}` 提交待判数据；`ontology update` 先在本地按本体子集校验（`--dry-run` 只预检不取令牌不发请求），再按文件内 `domain` + `slug` 把本体原文整份 `PUT` 到网关 `/domains/{domain}/ontology/{slug}`；只读命令 `ontology list` / `ontology get`、`golden list` / `golden get` / `golden index`、`mapping get`、`quarantine list` / `quarantine get` 查网关对应读口；`whoami` 只读查网关 `/me`；`--version` 打印包版本
+事实源 `src/cli/src/main.rs`、`src/cli/src/{golden,golden_create,golden_read,mapping_read,quarantine_read,ontology_update,ontology_read,whoami}.rs` 与 `src/cli/src/paradigm/` 代码、`fixtures/conformance/` 共享夹具；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应开发指南 [dev-guide/cli.md](../dev-guide/cli.md)
 
 本文按同目录 `provider.md` 的形状写：基础约定、子命令表、输入格式、报告字段、开关语义与错误表。包内 `src/cli/docs/api-references/index.md` 与 `src/cli/docs/user-guide/` 是现行用法篇；两边不一致时以 `src/cli/src/` 代码为准。
@@ -13,16 +13,17 @@
 
 1. 定位与边界
 
-· 纯本地计算：分析命令与 `golden validate` 只读本地 YAML 表（或编译进二进制的内置快照）与命令行给出的文件，不请求 provider、不联网、不调 LLM。
+· 纯本地计算：分析命令与 `golden validate`（不给 `--domain/--entity` 时）只读本地 YAML 表（或编译进二进制的内置快照）与命令行给出的文件，不请求 provider、不联网、不调 LLM；`golden validate --domain/--entity` 只读向服务端取本体当规则。
 · 只出事实不做裁决：分析与校验命令不写任何表，只出报告；判断由拿报告的一侧做。
 · 资源名只认本体、黄金记录这类原始建模资源（`ontology`、`golden`、`mapping`、`quarantine`、`counter`）；CRUD 动作词用 REST 五词 `list` / `get` / `create` / `update` / `delete`，非 CRUD 的处理保留原动词（`validate`、`within`、`between`、`calibrate`）。
-· 黄金记录校验：`golden validate` 只读本地黄金记录 JSON 与本体，按 `docs/dev-guide/provider.md` 第 5.2 节黄金记录字段与第 4 节本体子集逐条校验，不提交、不联网、不写对象存储。
+· 黄金记录校验：`golden validate` 默认只读本地成型黄金记录 JSON 与本体，按 `docs/dev-guide/provider.md` 第 5.2 节与第 4 节逐条校验，不提交、不联网、不写对象存储；加 `--pending` 时改按待判数据外壳（`source_sys` / `source_id` / 可选 `synced_at` / `data`）与本体属性、约束逐条校，仍不提交。
 · 黄金记录提交：`golden create` 读本地待判数据 JSON（`source_sys` / `source_id` / `data`），按 `--domain <domain>` 与 `--entity <slug>` 逐条 `POST <基址>/domains/{domain}/golden/{slug}` 带身份云令牌，逐条打印服务端结果（`mdm_id` + `created` / `merged`）并汇总。**提交后处理在服务端完成**：校验不过回 400，合并与进隔离（隔离区记录的来源与原因）由 provider 定义，客户端只转发与汇总。
+· 资源只读：`golden list/get/index`、`mapping get`、`quarantine list/get` 走 provider 域段公开读口并原样打印返回体，只读免鉴权；补齐写口回读与隔离区查看。
 · 账号查询：`whoami` 按量潮凭据惯例从共享凭据文件取令牌，只读 `GET <基址>/me` 打印账号 JSON；不做登录、不自动签发令牌。
-· 本体写入：`ontology update <本体.yaml>` 读本地文件原文，按文件内 `domain` + `slug` 整份 `PUT <基址>/domains/{domain}/ontology/{slug}` 带身份云令牌；合规 200 整份替换服务端本体，不合规 400 `validation_failed` 且不覆盖。客户端不做本体校验（文件读不到或为空才在本地报错），校验与生效都在服务端。
-· 已实现八条：`paradigm within`（范式内）、`paradigm between`（范式间）、`property calibrate`（属性校准）、`ontology validate`（本体校验）、`ontology update`（本体写入）、`golden validate`（黄金记录校验）、`golden create`（黄金记录提交）、`whoami`（账号查询）。
-· 未实现（照实注明）：本体写入只有整份替换（没有逐条录入、差分更新与审批流）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
-· 表装载：从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`，找到读文件，找不到回落内置快照；报告装载步注明来源（`文件 <路径>` 或 `内置快照（当前目录向上未找到表目录）`）。
+· 本体写入：`ontology update <本体.yaml>` 读本地文件原文并先在本地按本体子集校验（不合规不发请求），再按文件内 `domain` + `slug` 整份 `PUT <基址>/domains/{domain}/ontology/{slug}` 带身份云令牌；合规 200 整份替换服务端本体，不合规 400 `validation_failed` 且不覆盖；`--dry-run` 只做本地校验与路由预演，不取令牌、不发请求。
+· 已实现命令面：`paradigm within` / `paradigm between`、`property calibrate`、`ontology validate` / `update` / `list` / `get`、`golden validate` / `create` / `list` / `get` / `index`、`mapping get`、`quarantine list` / `get`、`whoami` 与 `--version`。
+· 未实现（照实注明）：本体写入只有整份替换（没有逐条录入、差分更新与审批流，`--dry-run` 只做本地预检不出 diff）；`between` 拆成 `unify` / `interface` 两个子命令的设计；对接型（函子校验）；`between` 的结构校验。
+· 表装载：从当前目录向上最多 8 级找 `examples/paradigm/`、`examples/between/`、`examples/property/`，找到读文件，找不到回落内置快照；给 `--examples-dir <目录>` 时只在指定目录下找（兼容 `<目录>/examples/...` 与 `<目录>/...` 两种写法），不再向上搜索；报告装载步注明来源（`文件 <路径>` 或 `内置快照（...未找到表目录）`）。
 
 —
 
@@ -45,23 +46,30 @@ cargo run -- paradigm within qtcloud-work-cli
 2.2 调用形式
 
 ```bash
-qtcloud-meta paradigm within  <范式>                 [--format md|json] [--out <路径>] [--strict]
-qtcloud-meta paradigm between <源范式> <目标范式>     [--format md|json] [--out <路径>]
-qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta paradigm within  <范式>                 [--format md|json] [--out <路径>] [--strict] [--examples-dir <目录>]
+qtcloud-meta paradigm between <源范式> <目标范式>     [--format md|json] [--out <路径>] [--examples-dir <目录>]
+qtcloud-meta property calibrate <YAML文件...>        [--format md|json] [--out <路径>] [--strict] [--examples-dir <目录>]
 qtcloud-meta ontology validate <本体文件...>         [--format md|json] [--out <路径>] [--strict]
-qtcloud-meta ontology update   <本体文件> [--domain <domain>]
+qtcloud-meta ontology update   <本体文件> [--domain <domain>] [--dry-run]
 qtcloud-meta ontology list     [--domain <domain>]
 qtcloud-meta ontology get      <slug> --domain <domain>
-qtcloud-meta golden validate <黄金记录.json...>     [--ontology <本体.yaml>] [--format md|json] [--out <路径>] [--strict]
+qtcloud-meta golden validate <文件...> [--ontology <本体.yaml>] [--pending] [--domain <domain> --entity <slug>] [--format md|json] [--out <路径>] [--strict]
 qtcloud-meta golden create <待判数据.json...> --entity <slug> --domain <domain>
+qtcloud-meta golden list       --entity <slug> --domain <domain> [--limit <N>]
+qtcloud-meta golden get        <MDM_ID> --entity <slug> --domain <domain>
+qtcloud-meta golden index      --entity <slug> --domain <domain>
+qtcloud-meta mapping get       <SOURCE_SYS> <SOURCE_ID> --domain <domain>
+qtcloud-meta quarantine list   --domain <domain>
+qtcloud-meta quarantine get    <NAME> --domain <domain>
 qtcloud-meta whoami
+qtcloud-meta --version
 ```
 
 2.3 输出与退出码
 
-· 标准输出：分析/校验命令成功时把报告打印到 stdout（Markdown 或 JSON）；`--out` 给路径时把报告文本写入文件、不打 stdout。`golden create` 逐条打印提交结果并打印汇总。`ontology update` 成功时打印 `已更新：{object}`。`ontology list` / `ontology get` 原样打印服务端返回内容。`whoami` 成功时打印服务端返回的账号 JSON。
+· 标准输出：分析/校验命令成功时把报告打印到 stdout（Markdown 或 JSON）；`--out` 给路径时把报告文本写入文件、不打 stdout。`golden create` 逐条打印提交结果并打印汇总。`ontology update` 成功时打印 `已更新：{object}`，`--dry-run` 打印 `预检通过（未写入）：{domain}/ontology/{slug}.yaml`。`ontology list/get`、`golden list/get/index`、`mapping get`、`quarantine list/get` 原样打印服务端返回内容。`whoami` 成功时打印服务端返回的账号 JSON。`--version` 打印 `qtcloud-meta {版本}`。
 · 错误输出：运行错误向 stderr 打一行「错误：{message}」。
-· 退出码：`0` 成功；`1` 运行错误（含未注册范式、格式未知、读写失败、`--strict` 命中失败、`golden create` 缺 `--entity` / 缺 `--domain` 或任一条提交失败、`ontology update` 文件不可读/为空/缺 domain/缺 slug / `--domain` 与文件不一致或 HTTP 非成功状态、`ontology get` 缺 `--domain`、`ontology list` / `ontology get` 域或 slug 非法或 HTTP 非成功状态、`whoami` 取令牌失败或 HTTP 非成功状态）；参数缺失或未知参数由 clap 自行报错退出（非 0）。
+· 退出码：`0` 成功；`1` 运行错误（含未注册范式、格式未知、读写失败、`--strict` 命中失败、`golden create` 缺 `--entity` / 缺 `--domain` 或任一条提交失败、`ontology update` 文件不可读/为空/缺 domain/缺 slug / 本地本体不合规 / `--domain` 与文件不一致或 HTTP 非成功状态、`golden validate` 待判数据或本体不合法/取本体失败、只读命令缺必填参数/参数非法或 HTTP 非成功状态、`whoami` 取令牌失败或 HTTP 非成功状态）；参数缺失或未知参数由 clap 自行报错退出（非 0）。
 · JSON 出口是同一份报告数据的 `serde_json::to_string_pretty`，末尾补一个换行；与 Markdown 同源，不各算一遍。
 
 2.4 输入与表位置
@@ -73,13 +81,13 @@ qtcloud-meta whoami
 | 标准属性表 | `examples/property/standard.yaml` | 否 | 文件优先、快照保底；先自检再校准 |
 | 校准目标 | 命令行列出的 YAML 文件（一个以上） | 是 | 逐键走查；标准表自身被跳过 |
 | 本体子集 | 命令行列出的本体 YAML 或目录（如 `examples/ontology/` 下 `category.yaml`、`ontology.yaml`、`golden.yaml` 三份自举本体） | 是 | 按 provider 规格第 4 节逐项核；目录读其中全部 `.yaml` / `.yml`（按文件名排序） |
-| 黄金记录 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `golden validate` 按本体与字段规则逐条校验，不提交；默认本体 `examples/ontology/category.yaml` |
-| 待判数据 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `golden create` 逐条提交；每条对象含 `source_sys`、`source_id`、`data`（服务端按本体校验与处理）；另需 `--entity <slug>` 与 `--domain <domain>`（如 `meta` / `pay`） |
-| 本体写入 | 命令行列出的单个本体 YAML 文件 | 是 | `ontology update` 取文件内 `domain` 与 `slug` 字段，原文整份 PUT `/domains/{domain}/ontology/{slug}`（`--domain` 可省，给了须与文件一致）；客户端不校本体，只检文件可读、非空（服务端按本体子集校验） |
-| 本体读取 | `ontology list [--domain <domain>]` / `ontology get <slug> --domain <domain>` | slug 必填（get）；`--domain` 必填（get） | 不给域 `list` 走 GET `/domains`，给域走 GET `/domains/{domain}/ontology`；`get` 走 GET `/domains/{domain}/ontology/{slug}`；原样打印返回内容 |
+| 黄金记录 / 待判数据 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `golden validate` 默认按成型黄金记录逐条校验，加 `--pending` 改按待判数据外壳（`source_sys`、`source_id`、可选 `synced_at`、`data`）与本体属性、约束校验，均不提交；默认本体 `examples/ontology/category.yaml`，可用 `--ontology` 或 `--domain` + `--entity` 换 / 从服务端取 |
+| 待判数据提交 | 命令行列出的 JSON 文件（对象或数组）或目录（读其中全部 `.json`） | 是 | `golden create` 逐条提交；每条对象含 `source_sys`、`source_id`、`data`（服务端按本体校验与处理）；另需 `--entity <slug>` 与 `--domain <domain>`（如 `meta` / `pay`） |
+| 本体写入 | 命令行列出的单个本体 YAML 文件 | 是 | `ontology update` 取文件内 `domain` 与 `slug` 字段，先在本地按本体子集完整校验，再原文整份 PUT `/domains/{domain}/ontology/{slug}`（`--domain` 可省，给了须与文件一致）；`--dry-run` 只预检不发请求 |
+| 资源读取 | `ontology list/get`、`golden list/get/index`、`mapping get`、`quarantine list/get` | 域必填（`ontology list` 可选）；golden 子命令另需 `--entity` | 分别走 `/domains`、`/domains/{domain}/ontology`、`/domains/{domain}/ontology/{slug}`、`/domains/{domain}/golden/{slug}`（可 `?limit=`）、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；只读免鉴权，原样打印返回内容 |
 | 凭据 | `QTCLOUD_CREDENTIALS` 或 `~/.config/quanttide/credentials.json` | 否（`whoami`、`golden create` 与 `ontology update` 需要对应节） | 键为网关基址去尾斜杠 + `/qtcloud-auth`，条目 `{token,name,created_at}`，`token` 形如 `qtpat_` |
 
-内置快照：三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`；三张映射表 `qtcloud-code-cli--qtcloud-work-cli`、`qtcloud-work-cli--qtcloud-meta-cli-category`、`qtcloud-meta-cli-category--qtcloud-code-cli`；一份标准表。
+内置快照：三份本体 `qtcloud-meta-cli-category`、`qtcloud-code-cli`、`qtcloud-work-cli`；三张映射表 `qtcloud-code-cli--qtcloud-work-cli`、`qtcloud-work-cli--qtcloud-meta-cli-category`、`qtcloud-meta-cli-category--qtcloud-code-cli`；一份标准表。`paradigm within/between` 与 `property calibrate` 支持 `--examples-dir <目录>`：只在该目录下找（目录本身或其下 `examples/`），不再向上搜索；找不到时报告注明「`--examples-dir` 下未找到表目录」并回落内置快照（未注册范式等仍报错）。
 
 —
 
@@ -87,16 +95,23 @@ qtcloud-meta whoami
 
 | 命令 | 用途 | 必选参数 | 可选参数与默认 | 标准输出 | 退出码 |
 |:--|:--|:--|:--|:--|:--|
-| `paradigm within <范式>` | 范式内分析：装载 → 分析 → 报告 | 范式标识符 | `--format` 默认 `md`；`--out`；`--strict` | 范式内报告（md/json） | 0；错误或 strict 失败 1 |
-| `paradigm between <源> <目标>` | 范式间五步：选定 → 映射 → 冲突 → 缺失 → 结论 | 源范式、目标范式 | `--format` 默认 `md`；`--out`；无 `--strict` | 范式间报告（md/json） | 0（含缺规则停机）；未注册或错误 1 |
-| `property calibrate <FILE...>` | 属性校准：字段用法对标准属性表逐条核 | 至少一个 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 属性校准报告（md/json） | 0；错误或 strict 失败 1 |
+| `paradigm within <范式>` | 范式内分析：装载 → 分析 → 报告 | 范式标识符 | `--format` 默认 `md`；`--out`；`--strict`；`--examples-dir` | 范式内报告（md/json） | 0；错误或 strict 失败 1 |
+| `paradigm between <源> <目标>` | 范式间五步：选定 → 映射 → 冲突 → 缺失 → 结论 | 源范式、目标范式 | `--format` 默认 `md`；`--out`；`--examples-dir`；无 `--strict` | 范式间报告（md/json） | 0（含缺规则停机）；未注册或错误 1 |
+| `property calibrate <FILE...>` | 属性校准：字段用法对标准属性表逐条核 | 至少一个 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict`；`--examples-dir` | 属性校准报告（md/json） | 0；错误或 strict 失败 1 |
 | `ontology validate <FILE...>` | 本体校验：按 provider 规格第 4 节的本体子集逐项核 | 至少一个本体 YAML 文件 | `--format` 默认 `md`；`--out`；`--strict` | 本体校验报告（md/json） | 0；错误或 strict 失败 1 |
-| `ontology update <FILE>` | 本体写入：按文件内 domain + slug 把本地本体 YAML 原文整份 `PUT` 到 provider `/domains/{domain}/ontology/{slug}` | 一个本体 YAML 文件 | `--domain` 可选（给了须与文件内一致；基址取环境变量） | `已更新：{object}` | 0；文件不可读/为空/缺 domain/缺 slug、`--domain` 不一致、无令牌或 HTTP 非成功 1 |
+| `ontology update <FILE>` | 本体写入：本地按本体子集校验后，按文件内 domain + slug 把本地本体 YAML 原文整份 `PUT` 到 provider `/domains/{domain}/ontology/{slug}` | 一个本体 YAML 文件 | `--domain` 可选（给了须与文件内一致）；`--dry-run`（只预检）；基址取环境变量 | `已更新：{object}` / `预检通过（未写入）：{object}` | 0；文件不可读/为空/缺 domain/缺 slug/本地本体不合规、`--domain` 不一致、无令牌或 HTTP 非成功 1 |
 | `ontology list` | 本体列表：GET provider `/domains`（全部域）或 `/domains/{domain}/ontology`（该域） | 无 | `--domain`（不给列全部域，给了只列该域；基址取环境变量） | 服务端返回内容原文 | 0；域非法或 HTTP 非成功 1 |
 | `ontology get <SLUG>` | 本体读取：GET provider `/domains/{domain}/ontology/{slug}` | slug、`--domain` | 无（基址取环境变量） | 本体 YAML 原文 | 0；缺 `--domain`、域或 slug 非法或 HTTP 非成功 1 |
-| `golden validate <FILE...>` | 黄金记录校验：按本体与规格第 5.2 节黄金记录字段逐项核 | 至少一个黄金记录 JSON 文件或目录 | `--ontology` 默认 `examples/ontology/category.yaml`；`--format` 默认 `md`；`--out`；`--strict` | 黄金记录校验报告（md/json） | 0；错误或 strict 失败 1 |
+| `golden validate <FILE...>` | 黄金记录 / 待判数据校验（不提交）：默认按第 5.2 节黄金记录字段，`--pending` 按待判数据外壳与本体属性、约束逐项核 | 至少一个 JSON 文件或目录 | `--ontology`（缺省 `examples/ontology/category.yaml`）；`--pending`；`--domain` + `--entity`（向服务端取本体，与 `--ontology` 二选一）；`--format` 默认 `md`；`--out`；`--strict` | 黄金记录或待判数据校验报告（md/json） | 0；错误或 strict 失败 1 |
 | `golden create <FILE...> --entity <SLUG> --domain <DOMAIN>` | 黄金记录提交：待判数据按域与实体 slug 逐条 `POST` 到 provider `/domains/{domain}/golden/{slug}` | 至少一个待判数据 JSON 文件或目录；`--entity`；`--domain` | 两个都必填（基址取环境变量） | 逐条结果（`mdm_id` + `created`/`merged` 或错误）与汇总 | 0；缺 `--entity` / `--domain`、任一条失败或认证/网络错误 1 |
+| `golden list --entity <SLUG> --domain <DOMAIN>` | 黄金记录列举：GET `/domains/{domain}/golden/{slug}` | `--entity`；`--domain` | `--limit <N>`（正整数截断条数） | 黄金记录 JSON 数组原文 | 0；缺/非法参数或 HTTP 非成功 1 |
+| `golden get <MDM_ID> --entity <SLUG> --domain <DOMAIN>` | 黄金记录读取：GET `/domains/{domain}/golden/{slug}/{mdm_id}` | `mdm_id`；`--entity`；`--domain` | 无 | 单条黄金记录原文 | 0；mdm_id / 参数非法或 HTTP 非成功 1 |
+| `golden index --entity <SLUG> --domain <DOMAIN>` | 倒排索引读取：GET `/domains/{domain}/golden/{slug}/index` | `--entity`；`--domain` | 无 | 索引 JSON 原文 | 0；缺/非法参数或 HTTP 非成功 1 |
+| `mapping get <SOURCE_SYS> <SOURCE_ID> --domain <DOMAIN>` | 源 ID 映射读取：GET `/domains/{domain}/mapping/{source_sys}/{source_id}` | source_sys；source_id；`--domain` | 无 | 映射 JSON 原文 | 0；参数非法或 HTTP 非成功 1 |
+| `quarantine list --domain <DOMAIN>` | 隔离区列举：GET `/domains/{domain}/quarantine` | `--domain` | 无 | 隔离区列表原文 | 0；缺/非法参数或 HTTP 非成功 1 |
+| `quarantine get <NAME> --domain <DOMAIN>` | 隔离对象读取：GET `/domains/{domain}/quarantine/{name}` | name（`.json`）；`--domain` | 无 | 隔离对象原文 | 0；参数非法或 HTTP 非成功 1 |
 | `whoami` | 账号查询：按凭据惯例取令牌查网关 `/me` | 无 | 无 | 账号 JSON | 0；取令牌失败或 HTTP 非成功 1 |
+| `--version` | 版本查询：打印包版本 | 无 | 无 | `qtcloud-meta {版本}` | 0 |
 
 —
 
@@ -318,18 +333,20 @@ JSON 字段：`category`（单文件为文件路径，多文件为「N 个本体
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |:--|:--|:--|:--|:--|
-| `file` | 位置参数 | 是 | — | 要写入的本体 YAML 文件，读文件原文并按文件内 `domain` + `slug` 整份 PUT `/domains/{domain}/ontology/{slug}`，值名 `FILE` |
+| `file` | 位置参数 | 是 | — | 要写入的本体 YAML 文件，读文件原文、本地校验后按文件内 `domain` + `slug` 整份 PUT `/domains/{domain}/ontology/{slug}`，值名 `FILE` |
 | `--domain` | 值 | 否 | — | 可选域校验：给了须与文件内 `domain` 一致（如 `meta`）；不一致在本地报错、不发请求 |
+| `--dry-run` | 开关 | 否 | 关 | 只做本地校验与路由预演，不取令牌、不发请求；通过时打印 `预检通过（未写入）：{domain}/ontology/{slug}.yaml` |
 
 无 `--format` / `--out` / `--strict`：结果直接打印到 stdout 或报错到 stderr。
 
 8.2 请求形态
 
-1. 本地读文件原文并只解析顶层 `domain` 与 `slug` 取路由；不做完整本体校验。文件读不到、内容为空（去空白后为空）、缺 `domain`、缺 `slug`、domain / slug 不匹配 `[a-z][a-z0-9-]*`，或给了 `--domain` 且与文件内 `domain` 不一致，都在本地报错，不发请求。
-2. 请求：`PUT <基址>/domains/{domain}/ontology/{slug}`（`domain` 取文件内 `domain`），`Content-Type: application/yaml`，请求体为文件原文（整份 YAML），请求头 `Authorization` 带 `Bearer <token>`。
-3. 响应：合规 `200`，响应体 `{"object":"ontology/category.yaml"}`；不合规 `400`，错误体 `{"error":{"code":"validation_failed","message":"…"}}` 且不覆盖原本体；`401` / `502` 照身份云码表（401 `authorization_required` / `token_revoked` / `token_expired`，上游故障 502 `auth_upstream_unavailable`）。
-4. 认证与基址与 `whoami`、`golden create` 完全一致：基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`），令牌取共享凭据文件里键为 `<网关基址的 origin>/qtcloud-auth` 的那一节（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`）。没有令牌直接报错并指去 `qtcloud-auth login`，不发任何请求、不自动登录。
-5. 成功打印 `已更新：{object}`，退出码 0；失败返回错误 `HTTP <状态码>：<code>：<message>`，stderr 打「错误：…」，退出码 1。客户端不在本地做本体校验：本地没过 `ontology validate` 的本体也会送到服务端，由服务端按第 4 节子集拒收。
+1. 本地读文件原文并解析顶层 `domain` 与 `slug` 取路由；随后先按 `ontology validate` 同一套本体子集在本地完整校验（不合规在本地报错、不发请求，错误信息列 `规则 字段：原因`）。文件读不到、内容为空（去空白后为空）、缺 `domain`、缺 `slug`、domain / slug 不匹配 `[a-z][a-z0-9-]*`，或给了 `--domain` 且与文件内 `domain` 不一致，也都在本地报错，不发请求。
+2. 给了 `--dry-run` 时到此为止：不取令牌、不发请求，打印 `预检通过（未写入）：{domain}/ontology/{slug}.yaml`，退出码 0。
+3. 请求：`PUT <基址>/domains/{domain}/ontology/{slug}`（`domain` 取文件内 `domain`），`Content-Type: application/yaml`，请求体为文件原文（整份 YAML），请求头 `Authorization` 带 `Bearer <token>`。
+4. 响应：合规 `200`，响应体 `{"object":"ontology/category.yaml"}`；不合规 `400`，错误体 `{"error":{"code":"validation_failed","message":"…"}}` 且不覆盖原本体；`401` / `502` 照身份云码表（401 `authorization_required` / `token_revoked` / `token_expired`，上游故障 502 `auth_upstream_unavailable`）。
+5. 认证与基址与 `whoami`、`golden create` 完全一致：基址取 `QTCLOUD_META_API_BASE_URL`（默认 `https://api.quanttide.com/qtcloud-meta`），令牌取共享凭据文件里键为 `<网关基址的 origin>/qtcloud-auth` 的那一节（`QTCLOUD_CREDENTIALS` 优先，默认 `~/.config/quanttide/credentials.json`）。没有令牌直接报错并指去 `qtcloud-auth login`，不发任何请求、不自动登录。
+6. 成功打印 `已更新：{object}`，退出码 0；失败返回错误 `HTTP <状态码>：<code>：<message>`，stderr 打「错误：…」，退出码 1。客户端已做本地子集校验，服务端仍按第 4 节子集再验一遍（双重保险，服务端为准）。
 
 8.3 写入影响：整份替换服务端本体
 
@@ -344,8 +361,8 @@ JSON 字段：`category`（单文件为文件路径，多文件为「N 个本体
 | `entity` | 实体口径 | 必填非空字符串，不再硬编码；为空会被服务端 400 拒收 |
 | `relations` | 不参与行为 | 保留在 YAML 中，不解析、不参与计算 |
 
-· 服务端先按 `docs/dev-guide/provider.md` 第 4 节校验新本体：合规才 200 并覆盖；不合规回 400 `validation_failed`，服务端本体保持原样（不会把处理函数读到无效本体而停摆）。
-· 写入会盖掉服务端当前本体原文——PUT 前先确认手里这份就是要生效的那份整本，最好先 `qtcloud-meta ontology validate <本体.yaml> --strict` 校一遍再写。
+· 客户端先按 `docs/dev-guide/provider.md` 第 4 节同一子集本地校验，服务端再按同一子集校验：合规才 200 并覆盖；不合规回 400 `validation_failed`，服务端本体保持原样（不会把处理函数读到无效本体而停摆）。
+· 写入会盖掉服务端当前本体原文——PUT 前先确认手里这份就是要生效的那份整本；可先 `qtcloud-meta ontology update <本体.yaml> --dry-run` 或 `qtcloud-meta ontology validate <本体.yaml> --strict` 预检。
 
 8.4 环境变量与退出码
 
@@ -390,6 +407,7 @@ qtcloud-meta ontology update examples/ontology/category.yaml   # 因文件内 do
 | `--domain` 与文件内 domain 不一致 | --domain 与文件内 domain 不一致：--domain=「…」，文件内 domain=「…」；不发请求 | 1 |
 | 400 本体不合规（不覆盖） | HTTP 400：validation_failed：<message> | 1 |
 | 401 / 502 等非成功状态 | HTTP <状态码>：<code>：<message> | 1 |
+| 本地本体不合规（不发请求） | 本体不合规（N 处）：[规则] 字段：原因；… | 1 |
 | 200 响应体缺 `object` | 响应体不是有效的写入结果（需要 object）：… | 1 |
 | 网络失败 | 请求失败：… | 1 |
 | 位置参数缺失或未知选项 | clap 报错（stderr 用法提示） | 非 0 |
@@ -410,6 +428,20 @@ qtcloud-meta ontology list --domain meta
 qtcloud-meta ontology get category --domain meta
 ```
 
+8.8 只读资源命令：`golden list/get/index`、`mapping get`、`quarantine list/get`
+
+| 命令 | 参数 | 请求 | 标准输出 | 退出码 |
+|:--|:--|:--|:--|:--|
+| `golden list` | `--entity <slug>`（必填）、`--domain <domain>`（必填）、`--limit <N>`（可选，正整数） | 校验参数后 `GET <基址>/domains/{domain}/golden/{slug}`，有 `--limit` 时拼 `?limit=N`（只读、免鉴权） | 黄金记录 JSON 数组原文 | 0；缺/非法参数、网络或 HTTP 非成功 1 |
+| `golden get <MDM_ID>` | `MDM_ID`（位置参数，形如 `MDM-F-000001`）、`--entity`（必填）、`--domain`（必填） | 先校参数，再 `GET <基址>/domains/{domain}/golden/{slug}/{mdm_id}`（只读、免鉴权） | 单条黄金记录原文 | 0；mdm_id 或参数非法、网络或 HTTP 非成功 1 |
+| `golden index` | `--entity`（必填）、`--domain`（必填） | `GET <基址>/domains/{domain}/golden/{slug}/index`（只读、免鉴权） | 倒排索引 JSON 原文 | 0；缺/非法参数、网络或 HTTP 非成功 1 |
+| `mapping get <SOURCE_SYS> <SOURCE_ID>` | 两个位置参数均只允许 `[A-Za-z0-9_-]+`；`--domain`（必填） | `GET <基址>/domains/{domain}/mapping/{source_sys}/{source_id}`（只读、免鉴权） | 映射 JSON 原文 | 0；参数非法、网络或 HTTP 非成功 1 |
+| `quarantine list` | `--domain`（必填） | `GET <基址>/domains/{domain}/quarantine`（只读、免鉴权） | 隔离区列表原文 | 0；缺/非法参数、网络或 HTTP 非成功 1 |
+| `quarantine get <NAME>` | `NAME`（位置参数，须匹配 `^[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$`、禁止 `..`）、`--domain`（必填） | 先校参数，再 `GET <基址>/domains/{domain}/quarantine/{name}`（只读、免鉴权） | 隔离对象原文 | 0；参数非法、网络或 HTTP 非成功 1 |
+
+· 这些命令只读不写，不发 Bearer 令牌；响应体原样打印（空响应体报错）。非成功状态按服务端错误体打印 `HTTP <状态码>：<code>：<message>`。
+· 补齐写口回读：`golden create` 成功后可用 `golden get` / `golden list` / `golden index` 回读；422 进隔离后可用 `quarantine list/get` 查看。
+
 —
 
 9. `golden validate`
@@ -418,11 +450,14 @@ qtcloud-meta ontology get category --domain meta
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |:--|:--|:--|:--|:--|
-| `files` | 位置参数（一个或多个） | 是 | — | 黄金记录 JSON 文件（对象或数组）或目录（读目录内全部 `.json`，按文件名排序），值名 `FILE` |
-| `--ontology` | 路径 | 否 | `examples/ontology/category.yaml` | 校验依据的本体 YAML；装载同范式表：从当前目录向上找文件，找不到回落内置快照 |
+| `files` | 位置参数（一个或多个） | 是 | — | 默认读成型黄金记录 JSON；加 `--pending` 读待判数据 JSON（对象或数组，或目录内全部 `.json` 按文件名排序），值名 `FILE` |
+| `--ontology` | 路径 | 否 | `examples/ontology/category.yaml` | 校验依据的本体 YAML；装载同范式表：从当前目录向上找文件，找不到回落内置快照；与 `--domain/--entity` 二选一 |
+| `--pending` | 开关 | 否 | 关 | 按待判数据外壳（`source_sys` / `source_id` / 可选 `synced_at` / `data`）与本体属性、约束校验 |
+| `--domain` | 值 | 否 | — | 与 `--entity` 同给：从服务端只读 `GET /domains/{domain}/ontology/{entity}` 取本体当规则（仍免鉴权） |
+| `--entity` | 值 | 否 | — | 与 `--domain` 同给：从服务端按域与实体 slug 取本体 |
 | `--format` | 值 | 否 | `md` | 输出格式，只认 `md` 或 `json` |
 | `--out` | 路径 | 否 | — | 输出文件路径，缺省打印到 stdout |
-| `--strict` | 开关 | 否 | 关 | 严格模式：任一条黄金记录不合规即非零退出 |
+| `--strict` | 开关 | 否 | 关 | 严格模式：任一条不合规即非零退出（默认黄金记录，`--pending` 时待判数据） |
 
 9.2 校验规则（判据正本：`docs/dev-guide/provider.md` 第 5.2 节黄金记录字段与第 4 节本体子集）
 
@@ -430,16 +465,19 @@ qtcloud-meta ontology get category --domain meta
 2. 属性字段：属性与 `mdm_id` / `sources` / `updated_at` 同层；按本体逐项核必填、类型（`string` / `enum` / `list`；`list` 须为非空字符串数组）、枚举 `values`、`pattern`、识别字段，以及按通用语法解析出的约束（`<属性> 不可为空` 与 `<enum属性>=<取值> 时 <属性> 必填`；空值含缺失、空白字符串与空数组）。
 3. `sources[]`：必填且非空数组；每项是对象，`sys` / `id` 必填且只允许 `[A-Za-z0-9_-]+`，`synced_at` 必填且为 RFC3339 形。
 4. `updated_at`：必填且为 RFC3339 形。
-5. 本体来源：默认 `examples/ontology/category.yaml`，可用 `--ontology <本体.yaml>` 指定（三份自举本体为 `category.yaml` / `ontology.yaml` / `golden.yaml`）；本体先用 `ontology validate` 同口径自检，不合规直接报错。示例黄金记录见 `examples/golden/category.json`（取自标准范畴两套九宫格与未入格 5 条，默认本体下全合规）。
+5. 本体来源：默认 `examples/ontology/category.yaml`（缺省只适用于 `meta/category`，报告结论会提示跨域用法）；可用 `--ontology <本体.yaml>` 指定（三份自举本体为 `category.yaml` / `ontology.yaml` / `golden.yaml`），或 `--domain <domain> --entity <slug>` 从服务端只读取本体（如 `pay` 域 `order`）；三者互斥/成对约束见上。本体先用 `ontology validate` 同口径自检，不合规直接报错。示例黄金记录见 `examples/golden/category.json`（取自标准范畴两套九宫格与未入格 5 条，默认本体下全合规）。
+6. `--pending` 模式校待判数据：外壳 `source_sys` / `source_id` 必填且仅允许 `[A-Za-z0-9_-]+`，`synced_at` 可选且须为字符串，`data` 必填且须为属性对象；`data` 按本体属性核必填、类型（`string` / `enum` / `list`）、枚举、`pattern`、识别字段与通用约束（空值含缺失、空白字符串、空数组）。
 
-· 不合规项逐条给规则、字段、原因；本命令只读本地文件，不提交、不联网、不写对象存储；要提交待判数据用 `golden create`，校验、合并与进隔离在服务端完成。
+· 不合规项逐条给规则、字段、原因；本命令不提交、不写对象存储（给 `--domain/--entity` 时只读向服务端取本体）；要提交待判数据用 `golden create`，校验、合并与进隔离在服务端完成。
+· 待判数据校验与 provider 的校验判据一致（共享夹具 `fixtures/conformance/` 由 Go 与 Rust 两端测试同跑），用于提交前预检；最终验收仍以 `golden create` 的服务端返回为准。
 
 9.3 报告
 
 ```text
 # 黄金记录校验报告：<文件路径 | N 个黄金记录来源>
+#（--pending 时标题为「待判数据校验报告」，副题与校验句换成待判数据口径）
 
-- 装载：读取 N 条黄金记录；本体来源：<文件 路径 | 内置快照>
+- 装载：读取 N 条黄金记录；本体来源：<文件 路径 | 服务端 domain/ontology/slug | 内置快照>
 - 校验：逐条核 mdm_id、本体属性（required/type/enum/pattern/通用约束）、sources[] 与 updated_at
 
 ## 校验结果
@@ -458,7 +496,7 @@ qtcloud-meta ontology get category --domain meta
 1. …
 ```
 
-JSON 字段：`category`（单输入为文件路径，多输入为「N 个黄金记录来源」）、`trace`（三步：`装载`、`校验`、`结论`，均 `Done`）、`results.golden`（`ontology`、`count`、`passed`、`failed`、`violations`、`validations[{file,valid,mdm_id?,violations[{rule,field,reason}]}]`）、`conclusion`。
+JSON 字段：`category`（单输入为文件路径；多输入默认「N 个黄金记录来源」，`--pending` 为「N 个待判数据来源」）、`trace`（三步：`装载`、`校验`、`结论`，均 `Done`）、`results.golden`（`ontology`、`pending`、`count`、`passed`、`failed`、`violations`、`validations[{file,valid,mdm_id?,violations[{rule,field,reason}]}]`；待判模式 `mdm_id` 不出现）、`conclusion`。
 
 —
 
@@ -643,16 +681,16 @@ constraints:
 
 | 字段 | 类型 | 说明 |
 |:--|:--|:--|
-| `category` | string | 报告标题：范式内是本体 `name`；范式间是「源 → 目标」；属性校准是标准表 `name`；本体校验是文件路径（多文件为「N 个本体文件」）；黄金记录校验是文件路径（多输入为「N 个黄金记录来源」） |
+| `category` | string | 报告标题：范式内是本体 `name`；范式间是「源 → 目标」；属性校准是标准表 `name`；本体校验是文件路径（多文件为「N 个本体文件」）；黄金记录/待判数据校验是文件路径（多输入默认「N 个黄金记录来源」，`--pending` 为「N 个待判数据来源」） |
 | `from` / `to` | string | 仅范式间，可机读的源与目标名 |
 | `source` | string | 范式内填本体 `source`；属性校准填标准表 `version`；其余不出现 |
 | `trace` | array | 过程轨迹：`{name, status, note?}`；`status` 取 `Done` / `Skipped` / `Pending` |
-| `results` | object | 六个可选字段：`loaded`（范式内）、`analyzed`（范式内）、`translation`（范式间）、`calibrated`（属性校准）、`validated`（本体校验）、`golden`（黄金记录校验） |
+| `results` | object | 六个可选字段：`loaded`（范式内）、`analyzed`（范式内）、`translation`（范式间）、`calibrated`（属性校准）、`validated`（本体校验）、`golden`（黄金记录 / 待判数据校验，含 `pending` 布尔区分模式） |
 | `relations` | array | 关系清单：`{from, kind, to, derived}`；范式内填，其它为空 |
 | `conclusion` | array | 结论句子列表 |
 | `pending` | string | 范式间缺规则时的 change_request 编号；与 `conclusion` 不同时出现 |
 
-Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则 `results.validated` 有值出本体校验版，否则 `results.calibrated` 有值出属性校准版，否则 `results.loaded` 有值出范式内版，再否则出范式间版。
+Markdown 版式分派：`results.golden` 有值出黄金记录校验版（`pending: true` 时标题与摘要改待判数据口径，不列 `mdm_id` 行），否则 `results.validated` 有值出本体校验版，否则 `results.calibrated` 有值出属性校准版，否则 `results.loaded` 有值出范式内版，再否则出范式间版。
 
 —
 
@@ -662,15 +700,20 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 | `--format <md|json>` | 五条报告命令（`within` / `between` / `calibrate` / `ontology validate` / `golden validate`） | 默认 `md`；只认 `md` 或 `json`，其它值报错「未知输出格式 …，只支持 md 或 json」并退出 1 |
 | `--out <路径>` | 五条报告命令 | 给路径则把报告文本写入文件、不打 stdout；写文件失败报「写入 <路径> 失败：…」并退出 1 |
 | `--strict` | `within`、`calibrate`、`ontology validate`、`golden validate` | 报告照常输出；在返回前检查失败计数，`within` 看三组公理 `failed` 之和，`calibrate` 看 `calibrated.failed`，`ontology validate` 看 `validated.failed`，`golden validate` 看 `golden.failed`；大于 0 返回错误并退出 1。`between` 没有此开关，缺规则不算失败 |
-| `--ontology <路径>` | `golden validate` | 指定校验依据的本体 YAML；缺省 `examples/ontology/category.yaml`（当前目录向上找文件，找不到回落内置快照） |
+| `--ontology <路径>` | `golden validate` | 指定校验依据的本体 YAML；缺省 `examples/ontology/category.yaml`（当前目录向上找文件，找不到回落内置快照）；与 `--domain/--entity` 只能二选一 |
+| `--pending` | `golden validate` | 按待判数据外壳（`source_sys` / `source_id` / 可选 `synced_at` / `data`）与本体属性、约束校验，不校成型黄金记录；仍不提交 |
+| `--domain` / `--entity` | `golden validate` | 两者必须同给，从服务端只读 `/domains/{domain}/ontology/{entity}` 取本体当规则；与 `--ontology` 二选一 |
+| `--examples-dir <目录>` | `paradigm within`、`paradigm between`、`property calibrate` | 只在指定目录下找表（兼容 `<目录>/examples/...` 与 `<目录>/...`），不再向上搜索；找不到时报告注明并回落内置快照 |
+| `--dry-run` | `ontology update` | 做完本地文件读取、domain/slug 与本体子集校验后停：不取令牌、不发请求，打印 `预检通过（未写入）：{domain}/ontology/{slug}.yaml` |
+| `--limit <N>` | `golden list` | 正整数，拼成 `?limit=N` 截断条数 |
 | 无开关 | `whoami` | 无位置参数、无开关；只读查网关 `/me` 打印账号 JSON |
-| `--entity <slug>` | `golden create` | 必填；指定实体本体 slug，与 `--domain` 一起决定 `POST /domains/{domain}/golden/{slug}` 路由；不传在本地报错并列出可用 slug（`category`、`ontology`、`golden`） |
-| `--domain <domain>` | `golden create` | 必填；指定域（如 `meta` / `pay`），与 `--entity` 一起决定路由；不传在本地报错并列出可用域（`meta`、`pay`） |
-| `--domain <domain>` | `ontology get` | 必填；指定域（如 `meta` / `pay`），决定 `GET /domains/{domain}/ontology/{slug}` 路由；不传在本地报错并列出可用域 |
+| `--version` | 全局 | 打印 `qtcloud-meta {Cargo 包版本}`（如 `qtcloud-meta 0.1.1-beta.1`） |
+| `--entity <slug>` | `golden create`、`golden list`、`golden get`、`golden index` | `golden create` 必填，与 `--domain` 一起决定 `POST /domains/{domain}/golden/{slug}` 路由；只读命令也必填，决定 GET 路径；不传在本地报错并列出可用 slug（`category`、`ontology`、`golden`） |
+| `--domain <domain>` | `golden create`、`golden list/get/index`、`mapping get`、`quarantine list/get`、`ontology get` | 写口与所有读口必填（`ontology list` 可省）；不传在本地报错并列出可用域（`meta`、`pay`）；`golden create` 与 `--entity` 决定路由 |
 | `--domain <domain>` | `ontology list` | 可选；不给时 GET `/domains` 列全部域，给了则 GET `/domains/{domain}/ontology` 只列该域本体 |
 | `--domain <domain>` | `ontology update` | 可选；给了须与文件内 `domain` 一致，不一致在本地报错、不发请求；目标路径始终由文件内 `domain` + `slug` 定 |
-| 无开关 | `ontology update` | 参数只有单个本体文件（另有可选 `--domain`）；按文件内 domain + slug 原文整份 PUT `/domains/{domain}/ontology/{slug}`，成功打印 `已更新：{object}`，基址与凭据从环境变量/凭据文件取 |
-| 无开关 | `ontology list` / `ontology get <slug>` | 只读 GET `/domains`、`/domains/{domain}/ontology` 或 `/domains/{domain}/ontology/{slug}` 并原样打印返回内容；基址从环境变量取 |
+| 无开关 | `ontology update` | 参数只有单个本体文件（另有可选 `--domain` / `--dry-run`）；先本地按本体子集校验，再按文件内 domain + slug 原文整份 PUT `/domains/{domain}/ontology/{slug}`，成功打印 `已更新：{object}` |
+| 无开关 | 只读命令 | `ontology list/get`、`golden list/get/index`、`mapping get`、`quarantine list/get` 只读 GET 对应路径并原样打印返回内容；基址从环境变量取，免鉴权 |
 
 · 格式校验位置：`between`、`calibrate`、`ontology validate`、`golden validate` 在装载前校验；`within` 在装载并装配报告之后按格式分支校验。
 · `--out` 与 `--strict` 同时用：报告先写入文件，再以严格模式返回错误。
@@ -695,8 +738,17 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 | `ontology validate --strict` 有本体不合规 | 严格模式：有 N 份本体不合规 | 1 |
 | `ontology validate` 目录无 `.yaml` | 目录 <路径> 里没有 .yaml 文件 | 1 |
 | `golden validate --strict` 有黄金记录不合规 | 严格模式：有 N 条黄金记录不合规 | 1 |
+| `golden validate --pending --strict` 有待判数据不合规 | 严格模式：有 N 条待判数据不合规 | 1 |
 | `golden validate` 本体不合规 | 本体不合规（N 处）：先跑 qtcloud-meta ontology validate <源> 检查 | 1 |
-| `golden validate` 没有可校验的黄金记录 / 目录无 .json | 没有可校验的黄金记录 / 目录 <路径> 里没有 .json 文件 | 1 |
+| `golden validate` 没有可校验的黄金记录 / 待判数据、目录无 .json | 没有可校验的黄金记录 / 没有可校验的待判数据 / 目录 <路径> 里没有 .json 文件 | 1 |
+| `golden validate` `--ontology` 与 `--domain/--entity` 混用，或只给 `--domain` / 只给 `--entity` | --ontology 与 --domain/--entity 只能二选一 / --domain 与 --entity 必须同时给出 | 1 |
+| `golden validate --domain/--entity` 取本体失败 | HTTP <状态码>：<code>：<message> 或 请求失败：… | 1 |
+| `golden list/get/index` 缺 `--domain` / `--entity` 或值非法 | 缺少 --domain <domain>：… / 缺少 --entity <slug>：… / domain 格式不合法… / --entity 格式不合法… | 1 |
+| `golden get` `mdm_id` 非法 | mdm_id 格式不合法（应形如 MDM-<1–2位大写字母>-{6位数字}），实为「…」 | 1 |
+| `golden list --limit 0` | --limit 必须为正整数 | 1 |
+| `mapping get` 参数非法 / `quarantine get` 名称非法 | source_sys / source_id 仅允许 [A-Za-z0-9_-]+ / 隔离对象名不合法（应以 .json 结尾且只含 [A-Za-z0-9._-]） | 1 |
+| 只读资源命令 HTTP 非成功或空响应体 | HTTP <状态码>：<code>：<message> / 服务端返回空响应体 | 1 |
+| `ontology update` `--dry-run` 预检通过 | stdout：预检通过（未写入）：{domain}/ontology/{slug}.yaml | 0 |
 | `golden create` 缺 `--entity` | 缺少 --entity <slug>：指定实体本体 slug 后再提交（可用：category、ontology、golden） | 1 |
 | `golden create` 缺 `--domain` | 缺少 --domain <domain>：指定域后再提交（可用：meta、pay） | 1 |
 | `golden create` `--entity` 非法 | --entity 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「…」 | 1 |
@@ -708,6 +760,7 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 | `golden create` 读文件失败 / 目录无 .json | 读取 <路径> 失败：… / 目录 <路径> 里没有 .json 文件 | 1 |
 | `ontology update` 无令牌 | 取令牌失败：<路径>：…，先跑 qtcloud-auth login 登录身份云签发令牌（本命令不自动登录） | 1 |
 | `ontology update` 本地文件不可读 / 为空 / 缺 domain / domain 非法 / 缺 slug / slug 非法 | 读取 <路径> 失败：… / 本体文件 <路径> 为空 / 缺少 domain：本体文件顶层需有 domain 字段 / domain 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「…」 / 缺少 slug：本体文件顶层需有 slug 字段 / slug 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「…」 | 1 |
+| `ontology update` 本地本体不合规（不发请求） | 本体不合规（N 处）：[规则] 字段：原因；… | 1 |
 | `ontology update` `--domain` 与文件内 domain 不一致 | --domain 与文件内 domain 不一致：--domain=「…」，文件内 domain=「…」；不发请求 | 1 |
 | `ontology list` / `get` HTTP 非成功或空响应体 | 错误：HTTP <状态码>：<code>：<message> / 服务端返回空响应体 | 1 |
 | `ontology list` / `get` 域非法 | domain 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「…」 | 1 |
@@ -721,10 +774,11 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版，否则
 
 · 属性校准的校准失败是报告事实，不算命令错误；只有文件读不到、YAML 解析失败、标准自检不过或 `--strict` 命中才退出 1。
 · 本体校验的不合规是报告事实，不算命令错误；只有文件读不到、YAML 解析失败或 `--strict` 命中才退出 1。
-· 黄金记录校验的不合规是报告事实，不算命令错误；只有本体不合规、文件读不到、目录无 `.json` 或 `--strict` 命中才退出 1。
-· `ontology update` 写入是整份替换（不合规 400 不覆盖）；客户端不做本体校验，只检本地文件可读、非空并从顶层取合法 domain 与 slug（`--domain` 给了须与文件内一致）；无令牌不发请求。`ontology list` / `ontology get` 只读、免鉴权；`ontology get` 的 `--domain` 必填、先校域与 slug 再发请求。
+· 黄金记录与待判数据校验的不合规是报告事实，不算命令错误；只有本体不合规、文件读不到、目录无 `.json` 或 `--strict` 命中才退出 1。`golden validate` 默认只读本地；`--domain/--entity` 仅只读向服务端取本体，不写。
+· `ontology update` 写入是整份替换（不合规 400 不覆盖）；客户端先按本体子集本地完整校验（不合规不发请求），再检文件可读、非空并从顶层取合法 domain 与 slug（`--domain` 给了须与文件内一致）；`--dry-run` 不取令牌不发请求；无令牌不发请求。`ontology list` / `ontology get`、`golden list/get/index`、`mapping get`、`quarantine list/get` 只读、免鉴权；先校域 / slug / 参数再发请求。
 · `whoami` 只读查询，不自动登录；没有令牌不发请求，直接报错并指去 `qtcloud-auth login`。
-· `golden create` 提交后由 provider 处理（校验、合并、进隔离、索引）；客户端不做本体校验、不做合并判断，逐条转报结果并在任一条失败时退出 1；无令牌时不发任何请求。
+· `golden create` 提交后由 provider 处理（校验、合并、进隔离、索引）；客户端默认不做本体校验、不做合并判断，逐条转报结果并在任一条失败时退出 1；无令牌时不发任何请求。需要提交前本地预检用 `golden validate --pending --domain/--entity`。
+· 分析表默认向上找 `examples/...`，找到读文件、找不到回落内置快照；`--examples-dir` 给后只在指定目录找，报告与提示按指定目录口径写。
 
 —
 
@@ -874,6 +928,7 @@ qtcloud-meta golden validate ./MDM-F-000001.json --strict
 1. 1 条黄金记录全部合规：mdm_id、本体属性、sources[] 与 updated_at 都通过。
 2. 不合规项按规则、字段、原因逐条列在下面；改黄金记录后复跑即接上。
 3. 校验只读本地黄金记录，不提交、不写入对象存储；提交用 golden create，处理后由服务端完成。
+4. 本体来源缺省是 examples/ontology/category.yaml（meta/category）；跨域校验用 --domain/--entity 从服务端取本体，或用 --ontology 指定。
 ```
 
 不满意时逐条列不合规项，如：

@@ -23,6 +23,7 @@ fn main() {
         format: "md".to_string(),
         out: None,
         strict: false,
+        examples_dir: None,
     };
 
     if let Err(message) = within::run("qtcloud-meta-cli-category", &options) {

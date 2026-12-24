@@ -23,10 +23,12 @@
 - [x] 测试：本体子集收 `domain` 必填/格式与跨域同名 slug、路由加域段与 `/domains` 列举、跨域同名 slug 对象共存、`migrate-domain` 幂等与不注入 domain、旧无域路径 404；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
 - [x] 文档与版本：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 路由表/对象布局/环境变量同步；CHANGELOG 新增 `provider/v0.1.1-alpha.1`（写清破坏性：路径与对象键全变、旧路径不并存）；`internal/version` = `0.1.1-alpha.1`；夹具改为 `testdata/meta` 与 `testdata/pay` 两域。
 
-## 已完成（`provider/v0.1.1-beta.1`：领域隔离，段间晋级）
+## 已完成（`provider/v0.1.1-beta.1`：领域隔离，beta 段补齐缺陷）
 
-- [x] 段间晋级：alpha 段判据达成（域形状落地、测试全绿；两域迁移完成且读回与迁移前一致；网关新路由登记生效，见仓根 `TODO.md`），`internal/version` = `0.1.1-beta.1`；beta 段本端位无新代码，版本号与其余四端位同号
-- [x] CHANGELOG 补 `provider/v0.1.1-beta.1` 小节；README、开发指南、接口参考、总览与用户指南的状态标注同步改为 `0.1.1-beta.1`
+- [x] 段间晋级：alpha 段判据达成（域形状落地、测试全绿；两域迁移完成且读回与迁移前一致；网关新路由登记生效，见仓根 `TODO.md`），`internal/version` = `0.1.1-beta.1`；版本号与其余四端位同号
+- [x] 本体子集收紧：`list` 属性除不带 `values` 外也不得带 `pattern`（与 cli、SKILL 口径一致）
+- [x] 与 cli 共读 `fixtures/conformance/` 判据一致性夹具（`internal/mdm/conformance_test.go`），同一份本体与待判数据变异用例两端测试同跑
+- [x] CHANGELOG 补 `provider/v0.1.1-beta.1` 小节（Added / Changed）；README、开发指南、接口参考、总览与用户指南同步
 
 ## 下一版：`provider/v0.1.1`（领域隔离，rc 段）
 
@@ -34,7 +36,7 @@
 - 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（判据见仓根 `TODO.md`）
 - 不做：不加租户鉴权与域级权限、不引第二套存储、不为旧路径留兼容期
 - 已知缺陷（从用户技能 `assets/skills/qtcloud-meta` 的绕法反推；rc 段只收不改接口/字段/错误码的项）：
-  - [ ] rc 段可修——判据双实现一致性夹具：技能写「服务端与 `ontology validate` 同一套判据」，实际 provider（Go）与 cli（Rust）各自实现、人工同步（类型、`list`、约束语法等）；补共享样例夹具，两端测试同跑。
+  - [x] rc 段可修——判据双实现一致性夹具：已建 `fixtures/conformance/`（本体 + 变异用例 + 待判数据），Go `internal/mdm/conformance_test.go` 与 Rust `tests/conformance_cli.rs` 同跑；夹具拓出 `list` 属性带 `values`/`pattern` 不应通过的缺口，provider 已补拒 `list+pattern`（`list+values` 原已拒）。
   - [ ] 超出 rc，排下一版（改字段/路由/模型或需拍板）：
     - [ ] 本体无版本历史/回滚/审计，`PUT` 整份覆盖后写赢、无 ETag/If-Match；技能只能教先 `ontology get` 备份。
     - [ ] 本体变更后旧数据不重算、索引/映射不自动重建，无影响面预览；`id_prefix` 只影响新锚点；技能警示「换识别字段前先想好旧数据归属、旧黄金记录不自动重算」。

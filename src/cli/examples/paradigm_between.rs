@@ -26,6 +26,7 @@ fn main() {
     let options = Options {
         format: "md".to_string(),
         out: None,
+        examples_dir: None,
     };
 
     // 三个子系统的协作圈：编程云 → 工作云 → 元工具 → 编程云

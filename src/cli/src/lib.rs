@@ -7,7 +7,10 @@
 
 pub mod golden;
 pub mod golden_create;
+pub mod golden_read;
+pub mod mapping_read;
 pub mod ontology_read;
 pub mod ontology_update;
 pub mod paradigm;
+pub mod quarantine_read;
 pub mod whoami;

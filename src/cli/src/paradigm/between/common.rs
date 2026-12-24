@@ -9,7 +9,7 @@
 //! 停在原地等人填——这是停机位，不是错误。
 
 use serde::de::DeserializeOwned;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::super::common::{Report, Results, Step, StepStatus, render_json, render_markdown};
 use super::super::within::{self, OntologyDef};
@@ -37,9 +37,9 @@ const MAPPINGS: &[(&str, &str)] = &[
 /// 映射表目录：从当前目录向上找 `examples/between/`。
 pub(crate) const TABLE_SUBDIR: &str = "examples/between";
 
-/// 缺规则时的填表提示：指到该补的映射表文件。
-pub fn fill_hint_for(key: &str) -> String {
-    super::super::common::fill_hint(TABLE_SUBDIR, &format!("{key}.yaml"))
+/// 带 `--examples-dir` 的填表提示。
+pub fn fill_hint_for_in(key: &str, base: Option<&Path>) -> String {
+    super::super::common::fill_hint_with_base(base, TABLE_SUBDIR, &format!("{key}.yaml"))
 }
 
 /// 映射表的键：`<源>--<目标>`，哪一对范式由键决定，表里不写。
@@ -47,15 +47,15 @@ pub fn mapping_key(from: &str, to: &str) -> String {
     format!("{from}--{to}")
 }
 
-/// 取一张 YAML 表。键不在表里视为「没有规则」，返回 `None`，不是错误。
-///
-/// `label` 只用于报错措辞（映射表、函子表……），读取机制各操作共用。
-pub fn load_table<T: DeserializeOwned + 'static>(
+/// 取一张 YAML 表（可按 `--examples-dir` 限定目录）。键不在表里视为「没有规则」，
+/// 返回 `None`，不是错误。`label` 只用于报错措辞（映射表、函子表……），读取机制各操作共用。
+pub fn load_table_in<T: DeserializeOwned + 'static>(
     key: &str,
     label: &str,
+    base: Option<&Path>,
 ) -> Result<Option<T>, String> {
     let file = format!("{key}.yaml");
-    let text = match super::super::common::find_table_file(TABLE_SUBDIR, &file) {
+    let text = match super::super::common::find_table_file_with_base(base, TABLE_SUBDIR, &file) {
         Some(path) => std::fs::read_to_string(&path)
             .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?,
         None => {
@@ -73,12 +73,12 @@ pub fn load_table<T: DeserializeOwned + 'static>(
     Ok(Some(table))
 }
 
-/// 按范式标识装载本体。表里没有返回 `Ok(None)`——范式未注册。
-pub fn registered(category: &str) -> Result<Option<OntologyDef>, String> {
-    if !within::has_ontology(category) {
+/// 带 `--examples-dir` 的本体装载。
+pub fn registered_in(category: &str, base: Option<&Path>) -> Result<Option<OntologyDef>, String> {
+    if !within::has_ontology_in(category, base) {
         return Ok(None);
     }
-    within::load_ontology(category).map(Some)
+    within::load_ontology_ex_in(category, base).map(|(onto, _)| Some(onto))
 }
 
 /// 本体承诺：这个范式承认哪些对象。直接取概念名。
@@ -97,6 +97,7 @@ pub fn commitment_of(onto: &OntologyDef) -> String {
 pub struct Options {
     pub format: String,
     pub out: Option<PathBuf>,
+    pub examples_dir: Option<PathBuf>,
 }
 
 /// change_request 编号：`cr-map-<源范式名>-<目标范式名>`。
@@ -287,12 +288,12 @@ where
         other => return Err(format!("未知输出格式 {other}，只支持 md 或 json")),
     }
 
-    let Some(from_onto) = registered(from)? else {
+    let Some(from_onto) = registered_in(from, options.examples_dir.as_deref())? else {
         let report = unregistered_report(from, to, from);
         emit(&report, options)?;
         return Err(format!("范式「{from}」未注册，停"));
     };
-    let Some(to_onto) = registered(to)? else {
+    let Some(to_onto) = registered_in(to, options.examples_dir.as_deref())? else {
         let report = unregistered_report(&from_onto.name, to, to);
         emit(&report, options)?;
         return Err(format!("范式「{to}」未注册，停"));

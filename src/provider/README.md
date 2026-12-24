@@ -80,7 +80,7 @@ Go 模块 `github.com/quanttide/qtcloud-meta-provider`，二进制 `qtcloud-meta
 - `entity` 必填且只要求非空（不限定取值）；
 - `id_prefix` 必填，匹配 `^MDM-[A-Z]{1,2}-$`（如 `MDM-F-`、`MDM-O-`、`MDM-G-`）；
 - `identity.by` 必须指向 `required:true` + `unique:true` 字段，`identity.on_conflict` 仅 `quarantine`；
-- 属性 `type` 支持 `string` / `enum` / `list`，支持 `required` / `unique` / `pattern` / `values`；`enum` 必须带 `values`，`list` 只写 `type` 不带 `values`（记录里必须是字符串数组、元素非空）；
+- 属性 `type` 支持 `string` / `enum` / `list`，支持 `required` / `unique` / `pattern` / `values`；`enum` 必须带 `values`，`list` 只写 `type` 不带 `values` / `pattern`（记录里必须是字符串数组、元素非空）；
 - `constraints` 支持两类通用语法并解析为规则：`<属性> 不可为空` 与 `<enum属性>=<取值> 时 <属性> 必填`；本体校验核对属性存在、条件属性为 enum 且取值在 `values` 中、目标属性存在；记录校验逐条执行，`list` 值的「不可为空」＝数组非空；
 - `relations` 保留但不解析、不参与计算。
 

@@ -10,7 +10,7 @@
 use lau_category_theory::category::{FiniteCategory, Morphism, Obj};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::common::{Report, Results, Step, StepStatus, render_json, render_markdown};
 
@@ -134,6 +134,7 @@ pub struct Options {
     pub format: String,
     pub out: Option<PathBuf>,
     pub strict: bool,
+    pub examples_dir: Option<PathBuf>,
 }
 
 // ───────────────────────── 装载 ─────────────────────────
@@ -163,19 +164,33 @@ const TABLE_SUBDIR: &str = "examples/paradigm";
 
 /// 范式是否已注册：内置表里有，或 `examples/paradigm/<id>.yaml` 存在。
 pub fn has_ontology(category: &str) -> bool {
+    has_ontology_in(category, None)
+}
+
+/// 带 `--examples-dir` 的注册检查：只认指定目录，不再向上搜索。
+pub fn has_ontology_in(category: &str, base: Option<&Path>) -> bool {
     ONTOLOGIES.iter().any(|(id, _)| *id == category)
-        || super::common::find_table_file(TABLE_SUBDIR, &format!("{category}.yaml")).is_some()
+        || super::common::find_table_file_with_base(base, TABLE_SUBDIR, &format!("{category}.yaml"))
+            .is_some()
 }
 
 /// 读并解析本体。范式不在任何一层表里按错误返回，不做容错降级。
 pub fn load_ontology(category: &str) -> Result<OntologyDef, String> {
-    load_ontology_ex(category).map(|(onto, _)| onto)
+    load_ontology_ex_in(category, None).map(|(onto, _)| onto)
 }
 
 /// 装载本体并附带来源：文件优先（向上找 `examples/paradigm/`），找不到用内置快照。
 pub fn load_ontology_ex(category: &str) -> Result<(OntologyDef, String), String> {
+    load_ontology_ex_in(category, None)
+}
+
+/// 带 `--examples-dir` 的装载：指定目录下找不到表时按各自口径回落内置快照或报错。
+pub fn load_ontology_ex_in(
+    category: &str,
+    base: Option<&Path>,
+) -> Result<(OntologyDef, String), String> {
     let file = format!("{category}.yaml");
-    let (text, source) = match super::common::find_table_file(TABLE_SUBDIR, &file) {
+    let (text, source) = match super::common::find_table_file_with_base(base, TABLE_SUBDIR, &file) {
         Some(path) => {
             let text = std::fs::read_to_string(&path)
                 .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
@@ -190,7 +205,11 @@ pub fn load_ontology_ex(category: &str) -> Result<(OntologyDef, String), String>
                 })?;
             (
                 text.to_string(),
-                "内置快照（当前目录向上未找到表目录）".to_string(),
+                if base.is_some() {
+                    "内置快照（--examples-dir 下未找到表目录）".to_string()
+                } else {
+                    "内置快照（当前目录向上未找到表目录）".to_string()
+                },
             )
         }
     };
@@ -612,7 +631,7 @@ pub fn build_report(onto: &OntologyDef, cat: &FiniteCategory, table_source: &str
 
 /// 执行 `paradigm within`：装载 → 分析 → 渲染。未知范式或格式报错，由调用方转成非零退出。
 pub fn run(category: &str, options: &Options) -> Result<(), String> {
-    let (onto, source) = load_ontology_ex(category)?;
+    let (onto, source) = load_ontology_ex_in(category, options.examples_dir.as_deref())?;
     let cat = build_category(&onto);
     let report = build_report(&onto, &cat, &source);
 

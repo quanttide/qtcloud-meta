@@ -1,13 +1,14 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.1-beta.1`（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`；路径全部带域段 `/domains/{domain}/…`）：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、本体读取 `ontology list` / `ontology get`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.1-beta.1`（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`；路径全部带域段 `/domains/{domain}/…`）：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`（本地预检与 `--dry-run`）、本体读取 `ontology list` / `ontology get`、黄金记录/待判校验 `golden validate`（`--pending`、`--domain/--entity`）、黄金记录提交 `golden create`、只读 `golden list/get/index`、`mapping get`、`quarantine list/get`、账号查询 `whoami` 与 `--version`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入先在本地同口径校验再整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.1-beta.1`（领域隔离，段间晋级）
+## 本版：`cli/v0.1.1-beta.1`（领域隔离，beta 段补齐缺陷）
 
-- [x] 段间晋级：alpha 段判据达成（域形状落地、测试全绿；两域迁移完成且读回与迁移前一致；网关新路由登记生效，见仓根 `TODO.md`），`Cargo.toml` / `Cargo.lock` → `0.1.1-beta.1`；beta 段本端位无新命令，版本号与其余四端位同号
-- [x] CHANGELOG 补 `0.1.1-beta.1` 小节；README、开发指南、接口参考、总览与用户指南的状态标注同步改为 `0.1.1-beta.1`
+- [x] 段间晋级：alpha 段判据达成（域形状落地、测试全绿；两域迁移完成且读回与迁移前一致；网关新路由登记生效，见仓根 `TODO.md`），`Cargo.toml` / `Cargo.lock` → `0.1.1-beta.1`；版本号与其余四端位同号
+- [x] beta 段补齐用户技能反推的缺陷：`--version`、待判校验与 `--pending`、`golden validate --domain/--entity`、只读命令（`golden list/get/index`、`mapping get`、`quarantine list/get`）、`--examples-dir`、`ontology update` 本地校验与 `--dry-run`、共享一致性夹具；详见下方「下一版」已知缺陷列表
+- [x] CHANGELOG 补 `0.1.1-beta.1` 小节（Added / Changed）；README、开发指南、接口参考、总览与用户指南同步
 
 ## 已完成（`cli/v0.1.1-alpha.1`：领域隔离）
 
@@ -34,14 +35,14 @@
 - 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
 - 待 rc 段收口（版本同号、观察期无阻塞缺陷、文档无旧路径残留）
 - 已知缺陷（从用户技能 `assets/skills/qtcloud-meta` 的绕法反推；rc 段只收不改服务端路径/字段/错误码、不破既有命令的项）：
-  - [ ] 版本不可查：没有 `--version`，也没有 `version` 子命令，技能只能写死版本并让用户以 `--help` 为准；补版本输出。
-  - [ ] `golden validate` 只校成型黄金记录，不校待判数据（技能只能写「别拿它校待判数据」）：待判数据 `{source_sys, source_id, data}` 没法本地校验，只能 `golden create` 提交等服务端 400；补待判模式，本地按本体校外壳、必填、类型、枚举、`pattern`、`list`、约束；`golden create` 可复用同一套本地预检（不替代服务端验收）。
-  - [ ] `golden validate` 本体来源暗坑：默认 `examples/ontology/category.yaml`，找不到就静默回落内置快照；跨域（如 `pay/order`）要手工 `ontology get` + `--ontology`，忘参会用错本体校（技能只能写绕法）；补 `--domain` / `--entity` 直接向 provider 取本体，或未显式给本体时明确提示缺省只适用于 `meta/category`。
-  - [ ] 写成功读不回／隔离不可见：provider 已有域段读口 `GET /domains/{domain}/golden/{slug}`（含 `?limit=`）、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`，CLI 一个都没封装（技能因此写「没有列黄金记录的命令」；422 进隔离后只有当场 message）；补 `golden list/get/index`、`mapping get`、`quarantine list/get` 只读命令，不动 provider。
-  - [ ] 待判数据外壳不预检：`source_sys` / `source_id` 只允许 `[A-Za-z0-9_-]+`、`data` 须为属性对象、必填字段等都要等服务端 400（技能只能教改用 `<kind>-<value>` 的 ASCII 形状）；并入待判模式的本地校验。
-  - [ ] 分析表装载无显式参数：只能从当前目录向上最多 8 级找 `examples/{paradigm,between,property}/`，找不到静默回落内置三份快照；技能只能教「在能找到表目录的目录里跑」；补显式表目录参数，回落时保留报告标注。
-  - [ ] 判据双实现漂移风险：技能写「服务端与 `ontology validate` 同一套判据」，实际 provider（Go）与 cli（Rust）各自解析校验、靠人工同步；补共享一致性夹具（同一组合规/不合规本体与待判数据在两端测试都跑）。
-  - [ ] `ontology update` 不做本地完整校验与差分：本地只查文件可读、非空、`domain`/`slug` 与 `--domain` 一致，已能本地判出的类型/约束/identity 错误要等服务端 400；且整份替换无 diff、无 `--dry-run`、无备份提示（技能只能教先 `ontology get` 备份）；补提交前本地校验与 `--dry-run`（与「不做的事」里「不做本地本体校验」边界冲突，需拍板）。
+  - [x] 版本不可查：没有 `--version`，也没有 `version` 子命令，技能只能写死版本并让用户以 `--help` 为准；已补 clap `--version` 输出版本，加 `tests/version_cli.rs`。
+  - [x] `golden validate` 只校成型黄金记录，不校待判数据（技能只能写「别拿它校待判数据」）：已补 `--pending` 待判模式，本地按本体校外壳、必填、类型、枚举、`pattern`、`list`、约束（报告切待判口径，`results.golden.pending`）；`golden create` 仍以服务端验收为准，提交前预检用 `golden validate --pending --domain/--entity`。
+  - [x] `golden validate` 本体来源暗坑：默认 `examples/ontology/category.yaml`，找不到就静默回落内置快照；已补 `--domain` + `--entity` 只读向 provider 取本体（与 `--ontology` 二选一，必须成对给），并在结论明示缺省只适用于 `meta/category`。
+  - [x] 写成功读不回／隔离不可见：provider 已有域段读口 `GET /domains/{domain}/golden/{slug}`（含 `?limit=`）、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`，CLI 原一个都没封装；已补 `golden list/get/index`、`mapping get`、`quarantine list/get` 只读命令（参数本地校验，返回体原样打印，不动 provider）。
+  - [x] 待判数据外壳不预检：已并入 `golden validate --pending`：`source_sys` / `source_id` 只允许 `[A-Za-z0-9_-]+`、可选 `synced_at` 须为字符串、`data` 须为属性对象，并逐属性校必填/类型/枚举/pattern/list/约束。
+  - [x] 分析表装载无显式参数：已给 `paradigm within/between` 与 `property calibrate` 增 `--examples-dir <目录>`（兼容 examples 目录或其上级，给后不向上搜索），回落时报告注明「`--examples-dir` 下未找到表目录」。
+  - [x] 判据双实现漂移风险：已建 `fixtures/conformance/` 共享夹具（本体 + 变异用例 + 待判数据），Go `internal/mdm/conformance_test.go` 与 Rust `tests/conformance_cli.rs` 同跑；夹具还拓出 `list` 属性带 `values`/`pattern` 不应通过的缺口，两端一并补齐。
+  - [x] `ontology update` 不做本地完整校验与差分：已补提交前本地完整校验（不合规列规则/字段/原因、不发请求）与 `--dry-run`（不取令牌不发请求，打印 `预检通过（未写入）：…`）；明白的 diff 未做，服务端仍按同一子集再验；技能原先的手工备份绕法可去掉。
 
 ## 已知缺陷（超出 rc：需改 provider 接口/模型，或跨端位同步）
 
@@ -96,7 +97,7 @@
 
 ## 之后：`cli/v0.1.0-beta.7`
 
-- `golden list` / `golden get` / `golden index` / `mapping get` / `ontology get` / `quarantine list` 等读命令对齐 provider REST 只读端点（域段端点已齐，见上「已知缺陷」，rc 段补）。
+- `golden list` / `golden get` / `golden index` / `mapping get` / `ontology get` / `quarantine list` 等读命令对齐 provider REST 只读端点（域段端点已齐，已在本线 beta.1 补齐）。
 - 本体写入目前只有整份替换；逐条录入、差分更新与审批流不在本版（写入会整份覆盖服务端本体，无版本历史/回滚）。
 - `paradigm between` 拆成 `unify` 与 `interface` 两个子命令（现行设计已定、未实现），旧子命令在本版仍可用。
 - 对接型（函子校验）与 `between` 的结构校验：等字段口径定稿后再动。
@@ -106,7 +107,8 @@
 
 - 分析与校验纯本地只读计算、不请求 provider、不联网、不调 LLM、不写任何表。
 - `golden create` 只提交待判数据到 provider `/golden`，不做本地本体校验、不做合并判断、不直写对象存储；提交后的校验、合并、进隔离与索引在服务端完成。
-- `ontology update` 只把本地本体原文整份 `PUT` 到 provider `/ontology`，不做本地本体校验、不做字段级合并或审批流；服务端校验合规才覆盖（不合规 400 不覆盖），生效后的属性校验、识别字段与索引由服务端按新本体重读。
+- `ontology update` 先在本地按本体子集校验（不合规不发请求、`--dry-run` 只预检），再按文件内 domain + slug 把本地本体原文整份 `PUT` 到 provider `/domains/{domain}/ontology/{slug}`；不做字段级合并或审批流；服务端校验合规才覆盖（不合规 400 不覆盖），生效后的属性校验、识别字段与索引由服务端按新本体重读。
+- 黄金记录提交 `golden create` 保持提交前不自动本地校验（最终以服务端验收为准）；需要预检时用 `golden validate --pending --domain/--entity`。
 - `whoami` 只做账号查询（读共享凭据、GET `/me`），不自建登录、不自动签发令牌。
 - 不做裁决：判什么算对写在报告里，判断留给人。
 - 不预埋未实现的子命令或空参数。

@@ -518,7 +518,7 @@ constraints:
 - REST 读写口建立在对象存储既有对象之上，按领域隔离、域内按实体 slug 分片：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/{index.json,{mdm_id}.json}`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/`；`inbox/` 与 `categories.json` 留在根下、不属任何域；不新增数据库、消息队列或第二套存储；
 - 资源名只用 `ontology` / `golden` / `mapping` / `quarantine` / `index`；`GET /domains` 列域；`/healthz`、`/version`、`/me`、`/categories*` 路径不变；
 - 读面公开、免鉴权；写面有 `POST /domains/{domain}/golden/{slug}` 与 `PUT /domains/{domain}/ontology/{slug}`，按身份云回查判人；每次请求按 domain + slug 读本体、不缓存进程内；
-- 本体子集含顶层 `domain`（`[a-z][a-z0-9-]*`，必填）、`slug`（`[a-z][a-z0-9-]*`，域内唯一）、`entity`（非空即可）、`id_prefix`（`^MDM-[A-Z]{1,2}-$`）、`identity`、属性 `type`（`string`/`enum`/`list`，`list` 不写 `values`）、通用两类 `constraints`；`PUT` 写入前与消费侧同一口径校验（同一份 `internal/ontology` 代码），不合规 400 且不覆盖旧本体；
+- 本体子集含顶层 `domain`（`[a-z][a-z0-9-]*`，必填）、`slug`（`[a-z][a-z0-9-]*`，域内唯一）、`entity`（非空即可）、`id_prefix`（`^MDM-[A-Z]{1,2}-$`）、`identity`、属性 `type`（`string`/`enum`/`list`，`list` 只写 `type`、不写 `values` / `pattern`）、通用两类 `constraints`；`PUT` 写入前与消费侧同一口径校验（同一份 `internal/ontology` 代码），不合规 400 且不覆盖旧本体；
 - 写面校验与 `process` 消费侧同一口径，`POST` 与 `process` 共用同一份 `internal/mdm` 识别、新建、合并、写序逻辑；`mdm_id` 使用该份本体 `id_prefix` + 6 位序号，格式 `^MDM-[A-Z]{1,2}-\d{6}$`；
 - 不提供检索/复杂查询 API、在线索引重建 API、隔离区重放 API、处理触发 API；索引重建仍走离线 `rebuild-index <domain> <slug>`；旧布局迁移走离线 `migrate-domain`；
 - 读失败一律报错不伪装空；`file` 与 `oss` 两驱动同形；对象前缀仍走 `internal/config` 三段式配置，域段拼在配置前缀之前，不写死域名。

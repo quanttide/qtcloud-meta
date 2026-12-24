@@ -152,6 +152,39 @@ pub fn load_ontology(explicit: Option<&Path>) -> Result<(GoldenRules, String), S
     Ok((rules, source))
 }
 
+/// 从 provider 取一份本体当校验规则（读面公开免鉴权）。
+pub fn load_ontology_from_provider(
+    domain: &str,
+    entity: &str,
+) -> Result<(GoldenRules, String), String> {
+    if !ontology::is_valid_domain(domain) {
+        return Err(format!(
+            "domain 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{domain}」"
+        ));
+    }
+    if !ontology::is_valid_slug(entity) {
+        return Err(format!(
+            "slug 格式不合法（应匹配 [a-z][a-z0-9-]*），实为「{entity}」"
+        ));
+    }
+    let base = crate::whoami::base_url();
+    let endpoint = format!(
+        "{}/domains/{domain}/ontology/{entity}",
+        base.trim_end_matches('/')
+    );
+    let text = crate::ontology_read::fetch_text(&endpoint)?;
+    let source = format!("服务端 {domain}/ontology/{entity}");
+    let checked = ontology::validate_text(&source, &text)?;
+    if !checked.valid {
+        return Err(format!(
+            "服务端本体不合规（{} 处）：先跑 qtcloud-meta ontology validate 检查",
+            checked.violations.len()
+        ));
+    }
+    let rules = rules_from_ontology(&checked)?;
+    Ok((rules, source))
+}
+
 // ───────────────────────── 报告数据 ─────────────────────────
 
 /// 一条黄金记录的校验结果。
@@ -168,6 +201,7 @@ pub struct GoldenValidation {
 #[derive(Debug, Clone, Serialize)]
 pub struct GoldenValidatedInfo {
     pub ontology: String,
+    pub pending: bool,
     pub count: usize,
     pub passed: usize,
     pub failed: usize,
@@ -178,6 +212,9 @@ pub struct GoldenValidatedInfo {
 /// CLI 选项。
 pub struct Options {
     pub ontology: Option<PathBuf>,
+    pub pending: bool,
+    pub domain: Option<String>,
+    pub entity: Option<String>,
     pub format: String,
     pub out: Option<PathBuf>,
     pub strict: bool,
@@ -185,13 +222,13 @@ pub struct Options {
 
 // ───────────────────────── 校验 ─────────────────────────
 
-fn is_safe_id(s: &str) -> bool {
+pub(crate) fn is_safe_id(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
             .all(|r| r.is_ascii_alphanumeric() || r == '_' || r == '-')
 }
 
-fn is_mdm_id(s: &str) -> bool {
+pub(crate) fn is_mdm_id(s: &str) -> bool {
     MDM_ID_RE.is_match(s)
 }
 
@@ -582,6 +619,109 @@ pub fn validate_text(label: &str, text: &str, rules: &GoldenRules) -> Vec<Golden
     }
 }
 
+/// 校验待判数据的外壳：source_sys / source_id / 可选 synced_at / data。
+fn validate_pending_envelope(
+    obj: &serde_json::Map<String, Value>,
+    violations: &mut Vec<Violation>,
+) {
+    for name in ["source_sys", "source_id"] {
+        if let Some(value) = read_required_string(obj, name, name, violations)
+            && !is_safe_id(&value)
+        {
+            push(
+                violations,
+                "format",
+                name,
+                format!("{name} 仅允许 [A-Za-z0-9_-]+，实为「{value}」"),
+            );
+        }
+    }
+    if let Some(raw) = obj.get("synced_at")
+        && !raw.is_null()
+        && !raw.is_string()
+    {
+        push(
+            violations,
+            "format",
+            "synced_at",
+            "synced_at 必须为字符串".to_string(),
+        );
+    }
+    match obj.get("data") {
+        None | Some(Value::Null) => push(violations, "required", "data", "data 必填".to_string()),
+        Some(Value::Object(_)) => {}
+        Some(other) => push(
+            violations,
+            "type",
+            "data",
+            format!("data 必须为属性对象，实为{}", json_kind(other)),
+        ),
+    }
+}
+
+/// 校验一条待判数据：外壳 `{source_sys, source_id, data}` + 本体属性与约束。
+pub fn validate_pending_value(
+    label: String,
+    value: &Value,
+    rules: &GoldenRules,
+) -> GoldenValidation {
+    let mut violations = Vec::new();
+    let Some(obj) = value.as_object() else {
+        push(
+            &mut violations,
+            "type",
+            "(根)",
+            format!("待判数据必须是 JSON 对象，实为{}", json_kind(value)),
+        );
+        return GoldenValidation {
+            file: label,
+            valid: false,
+            mdm_id: None,
+            violations,
+        };
+    };
+
+    validate_pending_envelope(obj, &mut violations);
+    if let Some(Value::Object(data)) = obj.get("data") {
+        validate_attributes(data, rules, &mut violations);
+    }
+    GoldenValidation {
+        file: label,
+        valid: violations.is_empty(),
+        mdm_id: None,
+        violations,
+    }
+}
+
+/// 读一份待判数据文本：对象算一条，数组拆成多条；解析失败或空数组记不合规项。
+pub fn validate_pending_text(
+    label: &str,
+    text: &str,
+    rules: &GoldenRules,
+) -> Vec<GoldenValidation> {
+    let value: Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(error) => {
+            return vec![invalid_json(label, format!("JSON 解析失败：{error}"))];
+        }
+    };
+    match value {
+        Value::Array(items) => {
+            if items.is_empty() {
+                return vec![invalid_json(label, "待判数据数组为空".to_string())];
+            }
+            items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    validate_pending_value(format!("{label}[{index}]"), item, rules)
+                })
+                .collect()
+        }
+        other => vec![validate_pending_value(label.to_string(), &other, rules)],
+    }
+}
+
 fn invalid_json(label: &str, reason: String) -> GoldenValidation {
     GoldenValidation {
         file: label.to_string(),
@@ -599,6 +739,7 @@ fn invalid_json(label: &str, reason: String) -> GoldenValidation {
 fn collect_validations(
     inputs: &[PathBuf],
     rules: &GoldenRules,
+    pending: bool,
 ) -> Result<Vec<GoldenValidation>, String> {
     let mut all = Vec::new();
     for input in inputs {
@@ -622,13 +763,21 @@ fn collect_validations(
                 let text = std::fs::read_to_string(&file)
                     .map_err(|e| format!("读取 {} 失败：{e}", file.display()))?;
                 let label = file.display().to_string();
-                all.extend(validate_text(&label, &text, rules));
+                if pending {
+                    all.extend(validate_pending_text(&label, &text, rules));
+                } else {
+                    all.extend(validate_text(&label, &text, rules));
+                }
             }
         } else {
             let text = std::fs::read_to_string(input)
                 .map_err(|e| format!("读取 {} 失败：{e}", input.display()))?;
             let label = input.display().to_string();
-            all.extend(validate_text(&label, &text, rules));
+            if pending {
+                all.extend(validate_pending_text(&label, &text, rules));
+            } else {
+                all.extend(validate_text(&label, &text, rules));
+            }
         }
     }
     Ok(all)
@@ -642,25 +791,78 @@ pub fn build_report(
     ontology: String,
     validations: Vec<GoldenValidation>,
 ) -> Report {
+    build_report_mode(category, ontology, validations, false)
+}
+
+/// 装配待判数据校验报告（与黄金记录报告同版，仅文案与摘要不同）。
+pub fn build_pending_report(
+    category: String,
+    ontology: String,
+    validations: Vec<GoldenValidation>,
+) -> Report {
+    build_report_mode(category, ontology, validations, true)
+}
+
+fn build_report_mode(
+    category: String,
+    ontology: String,
+    validations: Vec<GoldenValidation>,
+    pending: bool,
+) -> Report {
     let count = validations.len();
     let passed = validations.iter().filter(|v| v.valid).count();
     let failed = count - passed;
     let violations: usize = validations.iter().map(|v| v.violations.len()).sum();
 
-    let mut conclusion = vec![
-        if failed == 0 {
-            format!(
-                "{count} 条黄金记录全部合规：mdm_id、本体属性、sources[] 与 updated_at 都通过。"
-            )
-        } else {
-            format!(
-                "{count} 条黄金记录：合规 {passed}，不合规 {failed}，不合规项 {violations} 处。"
-            )
-        },
-        "不合规项按规则、字段、原因逐条列在下面；改黄金记录后复跑即接上。".to_string(),
-        "校验只读本地黄金记录，不提交、不写入对象存储；提交用 golden create，处理后由服务端完成。"
+    let (load_note, check_note) = if pending {
+        (
+            format!("读取 {count} 条待判数据；本体来源：{ontology}"),
+            "逐条核外壳 source_sys/source_id/data 与本体属性（required/type/enum/pattern/通用约束）"
+                .to_string(),
+        )
+    } else {
+        (
+            format!("读取 {count} 条黄金记录；本体来源：{ontology}"),
+            "逐条核 mdm_id、本体属性（required/type/enum/pattern/通用约束）、sources[] 与 updated_at"
+                .to_string(),
+        )
+    };
+
+    let mut conclusion = if pending {
+        vec![
+            if failed == 0 {
+                format!(
+                    "{count} 条待判数据全部合规：source_sys/source_id 外壳与本体属性、约束都通过。"
+                )
+            } else {
+                format!(
+                    "{count} 条待判数据：合规 {passed}，不合规 {failed}，不合规项 {violations} 处。"
+                )
+            },
+            "不合规项按规则、字段、原因逐条列在下面；改待判数据后复跑即接上。".to_string(),
+            "校验只读本地待判数据，不提交；通过后按 --domain/--entity 用 golden create 提交，最终验收在服务端。"
+                .to_string(),
+        ]
+    } else {
+        vec![
+            if failed == 0 {
+                format!(
+                    "{count} 条黄金记录全部合规：mdm_id、本体属性、sources[] 与 updated_at 都通过。"
+                )
+            } else {
+                format!(
+                    "{count} 条黄金记录：合规 {passed}，不合规 {failed}，不合规项 {violations} 处。"
+                )
+            },
+            "不合规项按规则、字段、原因逐条列在下面；改黄金记录后复跑即接上。".to_string(),
+            "校验只读本地黄金记录，不提交、不写入对象存储；提交用 golden create，处理后由服务端完成。"
+                .to_string(),
+        ]
+    };
+    conclusion.push(
+        "本体来源缺省是 examples/ontology/category.yaml（meta/category）；跨域校验用 --domain/--entity 从服务端取本体，或用 --ontology 指定。"
             .to_string(),
-    ];
+    );
     if failed > 0 {
         conclusion.push(
             "判据正本：docs/dev-guide/provider.md 第 5.2 节黄金记录字段与第 4 节本体子集。"
@@ -670,6 +872,7 @@ pub fn build_report(
 
     let info = GoldenValidatedInfo {
         ontology: ontology.clone(),
+        pending,
         count,
         passed,
         failed,
@@ -686,15 +889,12 @@ pub fn build_report(
             Step {
                 name: "装载".to_string(),
                 status: StepStatus::Done,
-                note: Some(format!("读取 {count} 条黄金记录；本体来源：{ontology}")),
+                note: Some(load_note),
             },
             Step {
                 name: "校验".to_string(),
                 status: StepStatus::Done,
-                note: Some(
-                    "逐条核 mdm_id、本体属性（required/type/enum/pattern/通用约束）、sources[] 与 updated_at"
-                        .to_string(),
-                ),
+                note: Some(check_note),
             },
             Step {
                 name: "结论".to_string(),
@@ -718,24 +918,65 @@ pub fn build_report(
 
 // ───────────────────────── CLI 入口 ─────────────────────────
 
-/// 执行 `golden validate`：读本体 → 读本地黄金记录逐条校验 → 渲染 → `--strict` 判定。
+/// 选本体规则：`--ontology` 文件、`--domain/--entity` 服务端本体、或缺省本地快照三选一。
+fn load_rules(options: &Options) -> Result<(GoldenRules, String), String> {
+    let domain = options
+        .domain
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let entity = options
+        .entity
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    match (options.ontology.as_deref(), domain, entity) {
+        (Some(_), Some(_), _) | (Some(_), _, Some(_)) => {
+            Err("--ontology 与 --domain/--entity 只能二选一".to_string())
+        }
+        (None, Some(domain), Some(entity)) => load_ontology_from_provider(domain, entity),
+        (None, Some(_), None) | (None, None, Some(_)) => {
+            Err("--domain 与 --entity 必须同时给出".to_string())
+        }
+        (Some(path), None, None) => load_ontology(Some(path)),
+        (None, None, None) => load_ontology(None),
+    }
+}
+
+/// 执行 `golden validate`：读本体 → 读本地文件逐条校验 → 渲染 → `--strict` 判定。
 pub fn run(files: &[PathBuf], options: &Options) -> Result<(), String> {
     match options.format.as_str() {
         "md" | "json" => {}
         other => return Err(format!("未知输出格式 {other}，只支持 md 或 json")),
     }
 
-    let (rules, ontology_source) = load_ontology(options.ontology.as_deref())?;
-    let validations = collect_validations(files, &rules)?;
+    let (rules, ontology_source) = load_rules(options)?;
+    let validations = collect_validations(files, &rules, options.pending)?;
     if validations.is_empty() {
-        return Err("没有可校验的黄金记录".to_string());
+        return Err(if options.pending {
+            "没有可校验的待判数据".to_string()
+        } else {
+            "没有可校验的黄金记录".to_string()
+        });
     }
 
     let category = match files {
         [one] => one.display().to_string(),
-        many => format!("{} 个黄金记录来源", many.len()),
+        many => format!(
+            "{} 个{}来源",
+            many.len(),
+            if options.pending {
+                "待判数据"
+            } else {
+                "黄金记录"
+            }
+        ),
     };
-    let report = build_report(category, ontology_source, validations);
+    let report = if options.pending {
+        build_pending_report(category, ontology_source, validations)
+    } else {
+        build_report(category, ontology_source, validations)
+    };
     let text = match options.format.as_str() {
         "md" => render_markdown(&report),
         _ => format!("{}\n", render_json(&report)?),
@@ -753,7 +994,11 @@ pub fn run(files: &[PathBuf], options: &Options) -> Result<(), String> {
         .as_ref()
         .map_or(0, |validated| validated.failed);
     if options.strict && failed > 0 {
-        return Err(format!("严格模式：有 {failed} 条黄金记录不合规"));
+        return Err(if options.pending {
+            format!("严格模式：有 {failed} 条待判数据不合规")
+        } else {
+            format!("严格模式：有 {failed} 条黄金记录不合规")
+        });
     }
     Ok(())
 }

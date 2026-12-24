@@ -1,0 +1,103 @@
+{
+  "ontologyInvalid": [
+    {"name": "missing-domain", "from": "domain: meta\n", "to": ""},
+    {"name": "bad-domain-format", "from": "domain: meta", "to": "domain: Meta"},
+    {"name": "missing-slug", "from": "slug: conformance\n", "to": ""},
+    {"name": "missing-entity", "from": "entity: 校准样本\n", "to": ""},
+    {"name": "bad-id-prefix", "from": "id_prefix: MDM-C-", "to": "id_prefix: MDM-C"},
+    {"name": "identity-not-required-unique", "from": "identity: {by: code, on_conflict: quarantine}", "to": "identity: {by: label, on_conflict: quarantine}"},
+    {"name": "on-conflict-not-quarantine", "from": "identity: {by: code, on_conflict: quarantine}", "to": "identity: {by: code, on_conflict: merge}"},
+    {"name": "number-type-unsupported", "from": "code: {type: string, required: true, unique: true}", "to": "code: {type: number, required: true, unique: true}"},
+    {"name": "enum-without-values", "from": "kind: {type: enum, values: [alpha, beta], required: true}", "to": "kind: {type: enum, required: true}"},
+    {"name": "list-with-values", "from": "tags: {type: list}", "to": "tags: {type: list, values: [a]}"},
+    {"name": "list-with-pattern", "from": "tags: {type: list}", "to": "tags: {type: list, pattern: \"^t\"}"},
+    {"name": "bad-pattern", "from": "amount: {type: string, pattern: \"^[0-9]+$\"}", "to": "amount: {type: string, pattern: \"^[0-9+$\"}"},
+    {"name": "constraint-bad-syntax", "from": "- \"label 不可为空\"", "to": "- \"label 不能为空\""},
+    {"name": "constraint-missing-attr", "from": "- \"label 不可为空\"", "to": "- \"missing 不可为空\""},
+    {"name": "constraint-condition-not-enum", "from": "- \"kind=beta 时 note 必填\"", "to": "- \"label=beta 时 note 必填\""}
+  ],
+  "pendingValid": [
+    {
+      "name": "valid-alpha",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "amount": "1200", "tags": ["t1"]}}
+    },
+    {
+      "name": "valid-beta-with-note-and-synced-at",
+      "input": {"source_sys": "crm", "source_id": "C-2", "synced_at": "2026-12-24T10:00:00Z", "data": {"code": "C-2", "label": "样本二", "kind": "beta", "note": "说明", "tags": ["t1", "t2"]}}
+    }
+  ],
+  "pendingInvalid": [
+    {
+      "name": "missing-source-sys",
+      "input": {"source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "missing-source-id",
+      "input": {"source_sys": "crm", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "bad-source-sys-char",
+      "input": {"source_sys": "crm.1", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "bad-source-id-char",
+      "input": {"source_sys": "crm", "source_id": "订单 1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "synced-at-not-string",
+      "input": {"source_sys": "crm", "source_id": "C-1", "synced_at": 123, "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "missing-data",
+      "input": {"source_sys": "crm", "source_id": "C-1"}
+    },
+    {
+      "name": "data-not-object",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": []}
+    },
+    {
+      "name": "missing-identity-code",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"label": "样本", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "missing-required-label",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "blank-label",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "   ", "kind": "alpha", "tags": ["t1"]}}
+    },
+    {
+      "name": "enum-invalid",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "gamma", "tags": ["t1"]}}
+    },
+    {
+      "name": "pattern-invalid",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "amount": "12.5", "tags": ["t1"]}}
+    },
+    {
+      "name": "list-empty",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": []}}
+    },
+    {
+      "name": "list-element-empty",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": [""]}}
+    },
+    {
+      "name": "list-not-array",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": "t1"}}
+    },
+    {
+      "name": "list-nonstring-element",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "alpha", "tags": [1]}}
+    },
+    {
+      "name": "conditional-required-missing",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "beta", "tags": ["t1"]}}
+    },
+    {
+      "name": "conditional-required-blank",
+      "input": {"source_sys": "crm", "source_id": "C-1", "data": {"code": "C-1", "label": "样本", "kind": "beta", "note": "   ", "tags": ["t1"]}}
+    }
+  ]
+}

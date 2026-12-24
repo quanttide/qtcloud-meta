@@ -9,14 +9,14 @@
 //! `type` 本身也是九条确认的标准属性之一。
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_yml::Value;
 
 use super::common::{
-    Report, Results, Step, StepStatus, find_table_file, render_json, render_markdown,
+    Report, Results, Step, StepStatus, find_table_file_with_base, render_json, render_markdown,
 };
 
 // ───────────────────────── 标准表 schema ─────────────────────────
@@ -94,7 +94,12 @@ const BUILTIN: &str = include_str!("../../examples/property/standard.yaml");
 /// 读标准表并做标准自检。文件优先（向上找 `examples/property/standard.yaml`），
 /// 找不到用内置快照；来源写进报告的装载步。
 pub fn load_standard() -> Result<(Standard, String), String> {
-    let (text, source) = match find_table_file(TABLE_SUBDIR, STANDARD_FILE) {
+    load_standard_in(None)
+}
+
+/// 带 `--examples-dir` 的标准表装载。
+pub fn load_standard_in(base: Option<&Path>) -> Result<(Standard, String), String> {
+    let (text, source) = match find_table_file_with_base(base, TABLE_SUBDIR, STANDARD_FILE) {
         Some(path) => {
             let text = std::fs::read_to_string(&path)
                 .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
@@ -102,7 +107,11 @@ pub fn load_standard() -> Result<(Standard, String), String> {
         }
         None => (
             BUILTIN.to_string(),
-            "内置快照（当前目录向上未找到表目录）".to_string(),
+            if base.is_some() {
+                "内置快照（--examples-dir 下未找到表目录）".to_string()
+            } else {
+                "内置快照（当前目录向上未找到表目录）".to_string()
+            },
         ),
     };
     let standard: Standard =
@@ -180,6 +189,7 @@ pub struct Options {
     pub format: String,
     pub out: Option<PathBuf>,
     pub strict: bool,
+    pub examples_dir: Option<PathBuf>,
 }
 
 /// 走完整条流程：装载标准 → 逐文件校准 → 渲染。
@@ -190,7 +200,7 @@ pub fn run(files: &[PathBuf], options: &Options) -> Result<(), String> {
         "md" | "json" => {}
         other => return Err(format!("未知输出格式 {other}，只支持 md 或 json")),
     }
-    let (standard, source) = load_standard()?;
+    let (standard, source) = load_standard_in(options.examples_dir.as_deref())?;
 
     let mut info = CalibratedInfo {
         files: 0,
@@ -200,8 +210,9 @@ pub fn run(files: &[PathBuf], options: &Options) -> Result<(), String> {
         failures: Vec::new(),
         unknown: Vec::new(),
     };
-    let standard_path = find_table_file(TABLE_SUBDIR, STANDARD_FILE)
-        .map(|path| path.canonicalize().unwrap_or(path));
+    let standard_path =
+        find_table_file_with_base(options.examples_dir.as_deref(), TABLE_SUBDIR, STANDARD_FILE)
+            .map(|path| path.canonicalize().unwrap_or(path));
     for file in files {
         let text = std::fs::read_to_string(file)
             .map_err(|e| format!("读取 {} 失败：{e}", file.display()))?;

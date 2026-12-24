@@ -125,7 +125,7 @@ fn run_cli(base_url: &str, creds_path: &Path, args: &[&str]) -> Output {
     command.output().expect("应能启动 qtcloud-meta")
 }
 
-const ONTOLOGY: &str = "domain: meta\nslug: category\nentity: 范畴\nidentity:\n  by: name\n  on_conflict: quarantine\n";
+const ONTOLOGY: &str = "domain: meta\nslug: category\nentity: 范畴\nidentity:\n  by: name\n  on_conflict: quarantine\nid_prefix: MDM-F-\nattributes:\n  name: {type: string, required: true, unique: true}\n  label: {type: string, required: true}\nconstraints:\n  - \"label 不可为空\"\n";
 
 #[test]
 fn 带令牌put本体原文并打印object() {
@@ -179,7 +179,7 @@ fn 四百错误体打印并退出非零() {
     )]);
     let dir = temp_dir("400");
     let file = dir.join("bad.yaml");
-    std::fs::write(&file, "domain: meta\nslug: category\nentity: 产品\n").expect("应能写本体文件");
+    std::fs::write(&file, ONTOLOGY).expect("应能写本体文件");
     let creds = write_creds(&base, "qtpat_test_123");
 
     let output = run_cli(
@@ -434,4 +434,60 @@ fn domain参数与文件一致照常写入() {
         "应请求 PUT /domains/meta/ontology/category：{}",
         requests[0].head
     );
+}
+
+#[test]
+fn dry_run本地预检通过且不取令牌不发请求() {
+    let creds_dir = temp_dir("drycreds");
+    let creds = creds_dir.join("empty.json");
+    std::fs::write(&creds, "{}").expect("应能写空凭据文件");
+    let dir = temp_dir("dryrun");
+    let file = dir.join("category.yaml");
+    std::fs::write(&file, ONTOLOGY).expect("应能写本体文件");
+
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &creds,
+        &[
+            "ontology",
+            "update",
+            file.to_str().expect("UTF-8"),
+            "--dry-run",
+        ],
+    );
+    let _ = std::fs::remove_dir_all(&creds_dir);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(output.status.code(), Some(0), "--dry-run 应退出 0");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("预检通过（未写入）：meta/ontology/category.yaml"),
+        "{stdout}"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.is_empty(), "不应有错误：{stderr}");
+}
+
+#[test]
+fn 本地本体不合规不发请求() {
+    let creds = write_creds("http://127.0.0.1:1", "qtpat_test_123");
+    let dir = temp_dir("localbad");
+    let file = dir.join("bad.yaml");
+    let bad = ONTOLOGY.replace("id_prefix: MDM-F-", "id_prefix: MDM-F");
+    std::fs::write(&file, bad).expect("应能写本体文件");
+
+    let output = run_cli(
+        "http://127.0.0.1:1",
+        &creds,
+        &["ontology", "update", file.to_str().expect("UTF-8")],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_file(&creds);
+
+    assert_eq!(output.status.code(), Some(1), "本地不合规应退出 1");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("本体不合规"), "{stderr}");
+    assert!(stderr.contains("id_prefix"), "{stderr}");
+    assert!(!stderr.contains("请求失败"), "{stderr}");
+    assert!(!stderr.contains("取令牌失败"), "{stderr}");
 }

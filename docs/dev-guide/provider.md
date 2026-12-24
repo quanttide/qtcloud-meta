@@ -140,7 +140,7 @@ constraints:
 - `id_prefix`：必填，匹配 `^MDM-[A-Z]{1,2}-$`；新建锚点前缀，后接 6 位序号；
 - `identity.by`：必须为 attributes 中 `required: true` 且 `unique: true` 的字段；
 - `identity.on_conflict`：仅支持 `quarantine`；
-- `attributes.*`：`type` 支持 `string` / `enum` / `list`，以及 `required`、`unique`、`pattern`、`values`；`enum` 必须带 `values`；`list` 只写 `type`，不带 `values`，记录里必须是字符串数组、元素非空；
+- `attributes.*`：`type` 支持 `string` / `enum` / `list`，以及 `required`、`unique`、`pattern`、`values`；`enum` 必须带 `values`；`list` 只写 `type`，不带 `values` / `pattern`，记录里必须是字符串数组、元素非空；
 - `constraints`：支持两类通用语法并解析为规则：
   1. `<属性> 不可为空`（list 值指字符串数组非空）；
   2. `<enum属性>=<取值> 时 <属性> 必填`。
@@ -433,7 +433,8 @@ error.json 示例：
 
 ☑ Bucket 按第 3 节域树结构创建完毕（`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/`、`{domain}/mapping/`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/`）；
 ☑ `testdata/meta/ontology/{category,ontology,golden}.yaml` 与 `testdata/pay/ontology/{category,order}.yaml` 两份域夹具均可解析出 `domain`、`slug`、`entity`、`id_prefix`、`identity`、`attributes` 与 `constraints` 规则；
-☑ 本体子集校验覆盖 `domain` 必填与格式、`slug` / `entity` 非空 / `id_prefix` 格式、约束语法错、枚举取值不在 values、指向不存在属性、`list` 类型及不带 values；
+☑ 本体子集校验覆盖 `domain` 必填与格式、`slug` / `entity` 非空 / `id_prefix` 格式、约束语法错、枚举取值不在 values、指向不存在属性、`list` 类型及不带 values / pattern；
+☑ 与 CLI 共读 `fixtures/conformance/`：同一份本体与待判数据变异用例在 provider（Go，`internal/mdm/conformance_test.go`）与 CLI（Rust，`tests/conformance_cli.rs`）两端测试同跑，判据漂移会直接红；
 ☑ 跨域同名 slug 共存：`meta/category` 与 `pay/category` 各自独立本体、对象与计数；
 ☑ 合规数据投递 → 生成该 domain + slug 的黄金记录 + index + mapping + counter；
 ☑ 同识别字段数据投递 → 命中合并，不产生新记录；

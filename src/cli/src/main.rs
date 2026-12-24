@@ -2,11 +2,14 @@
 
 use clap::{Parser, Subcommand};
 use qtcloud_meta_cli::paradigm::{between, ontology, property, within};
-use qtcloud_meta_cli::{golden, golden_create, ontology_read, ontology_update, whoami};
+use qtcloud_meta_cli::{
+    golden, golden_create, golden_read, mapping_read, ontology_read, ontology_update,
+    quarantine_read, whoami,
+};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "qtcloud-meta", about = "量潮元数据 CLI")]
+#[command(name = "qtcloud-meta", version, about = "量潮元数据 CLI")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -29,10 +32,20 @@ enum Commands {
         #[command(subcommand)]
         sub: OntologyCommands,
     },
-    /// 黄金记录：校验本地黄金记录或提交到 provider
+    /// 黄金记录：校验本地待判数据/黄金记录、提交或读取 provider 黄金记录
     Golden {
         #[command(subcommand)]
         sub: GoldenCommands,
+    },
+    /// 映射：读取 provider 里某来源的映射
+    Mapping {
+        #[command(subcommand)]
+        sub: MappingCommands,
+    },
+    /// 隔离区：查看 provider 某域的隔离对象
+    Quarantine {
+        #[command(subcommand)]
+        sub: QuarantineCommands,
     },
     /// 账号查询：从共享凭据取令牌查身份云 /me
     Whoami,
@@ -53,6 +66,9 @@ enum ParadigmCommands {
         /// 严格模式：任一公理失败即非零退出
         #[arg(long)]
         strict: bool,
+        /// 可选表目录：给后只在 <DIR>/examples/... 或 <DIR>/... 下找，不向上搜索
+        #[arg(long)]
+        examples_dir: Option<PathBuf>,
     },
     /// 范式间分析：选定 → 映射 → 冲突 → 缺失 → 结论
     Between {
@@ -66,6 +82,9 @@ enum ParadigmCommands {
         /// 输出文件路径，缺省打印到 stdout
         #[arg(long)]
         out: Option<PathBuf>,
+        /// 可选表目录：给后只在 <DIR>/examples/... 或 <DIR>/... 下找，不向上搜索
+        #[arg(long)]
+        examples_dir: Option<PathBuf>,
     },
 }
 
@@ -85,6 +104,9 @@ enum PropertyCommands {
         /// 严格模式：任一属性校验失败即非零退出
         #[arg(long)]
         strict: bool,
+        /// 可选表目录：给后只在 <DIR>/examples/... 或 <DIR>/... 下找，不向上搜索
+        #[arg(long)]
+        examples_dir: Option<PathBuf>,
     },
 }
 
@@ -105,7 +127,7 @@ enum OntologyCommands {
         #[arg(long)]
         strict: bool,
     },
-    /// 本体写入：把本地本体 YAML 原文按文件内 domain + slug 整份 PUT 到 provider
+    /// 本体写入：本地校验后把本体 YAML 原文按文件内 domain + slug 整份 PUT 到 provider
     /// /domains/{domain}/ontology/{slug}（带身份云令牌）；--domain 可省，给了且与文件不一致本地报错
     Update {
         /// 要写入的本体 YAML 文件原文
@@ -114,6 +136,9 @@ enum OntologyCommands {
         /// 可选域校验：给了须与文件内 domain 一致（如 meta）
         #[arg(long)]
         domain: Option<String>,
+        /// 只做本地校验与路由预演，不取令牌、不发请求
+        #[arg(long)]
+        dry_run: bool,
     },
     /// 本体列表：GET provider /domains（全部域）或 GET /domains/{domain}/ontology（该域），原样打印返回内容
     List {
@@ -146,23 +171,100 @@ enum GoldenCommands {
         #[arg(long)]
         domain: Option<String>,
     },
-    /// 黄金记录校验：按本体逐项核本地黄金记录 JSON（不提交）
+    /// 校验本地文件：默认校成型黄金记录，加 --pending 校待判数据外壳（均不提交）
     Validate {
-        /// 黄金记录 JSON 文件（对象或数组）或包含 .json 的目录
+        /// 黄金记录或待判数据 JSON 文件（对象或数组）或包含 .json 的目录
         #[arg(value_name = "FILE", required = true)]
         files: Vec<PathBuf>,
-        /// 本体 YAML 文件，缺省 examples/ontology/category.yaml
+        /// 本体 YAML 文件，缺省 examples/ontology/category.yaml（与 --domain/--entity 二选一）
         #[arg(long)]
         ontology: Option<PathBuf>,
+        /// 按待判数据外壳（source_sys/source_id/data）校验，不校成型黄金记录
+        #[arg(long)]
+        pending: bool,
+        /// 从 provider 取该域该实体本体当规则（需与 --entity 同给）
+        #[arg(long)]
+        domain: Option<String>,
+        /// 从 provider 取该实体本体当规则（需与 --domain 同给）
+        #[arg(long)]
+        entity: Option<String>,
         /// 输出格式：md 或 json
         #[arg(long, default_value = "md")]
         format: String,
         /// 输出文件路径，缺省打印到 stdout
         #[arg(long)]
         out: Option<PathBuf>,
-        /// 严格模式：任一条黄金记录不合规即非零退出
+        /// 严格模式：任一条不合规即非零退出
         #[arg(long)]
         strict: bool,
+    },
+    /// 黄金记录列举：GET provider /domains/{domain}/golden/{slug}（可 ?limit=）
+    List {
+        /// 实体本体 slug（必填）
+        #[arg(long)]
+        entity: Option<String>,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
+        /// 截断条数（正整数）
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+    /// 黄金记录读取：GET provider /domains/{domain}/golden/{slug}/{mdm_id}
+    Get {
+        /// 黄金记录锚点（形如 MDM-F-000001）
+        #[arg(value_name = "MDM_ID", required = true)]
+        mdm_id: String,
+        /// 实体本体 slug（必填）
+        #[arg(long)]
+        entity: Option<String>,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
+    },
+    /// 倒排索引读取：GET provider /domains/{domain}/golden/{slug}/index
+    Index {
+        /// 实体本体 slug（必填）
+        #[arg(long)]
+        entity: Option<String>,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum MappingCommands {
+    /// 映射读取：GET provider /domains/{domain}/mapping/{source_sys}/{source_id}
+    Get {
+        /// 来源系统（仅允许 [A-Za-z0-9_-]+）
+        #[arg(value_name = "SOURCE_SYS", required = true)]
+        source_sys: String,
+        /// 来源 ID（仅允许 [A-Za-z0-9_-]+）
+        #[arg(value_name = "SOURCE_ID", required = true)]
+        source_id: String,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum QuarantineCommands {
+    /// 隔离区列举：GET provider /domains/{domain}/quarantine
+    List {
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
+    },
+    /// 隔离对象读取：GET provider /domains/{domain}/quarantine/{name}
+    Get {
+        /// 隔离对象名（以 .json 结尾）
+        #[arg(value_name = "NAME", required = true)]
+        name: String,
+        /// 域（必填，如 meta / pay）
+        #[arg(long)]
+        domain: Option<String>,
     },
 }
 
@@ -175,11 +277,13 @@ fn main() -> std::process::ExitCode {
                 format,
                 out,
                 strict,
+                examples_dir,
             } => {
                 let options = within::Options {
                     format,
                     out,
                     strict,
+                    examples_dir,
                 };
                 finish(within::run(&paradigm, &options))
             }
@@ -188,8 +292,13 @@ fn main() -> std::process::ExitCode {
                 to,
                 format,
                 out,
+                examples_dir,
             } => {
-                let options = between::Options { format, out };
+                let options = between::Options {
+                    format,
+                    out,
+                    examples_dir,
+                };
                 finish(between::run(&from, &to, &options))
             }
         },
@@ -199,11 +308,13 @@ fn main() -> std::process::ExitCode {
                 format,
                 out,
                 strict,
+                examples_dir,
             } => {
                 let options = property::Options {
                     format,
                     out,
                     strict,
+                    examples_dir,
                 };
                 finish(property::run(&files, &options))
             }
@@ -222,9 +333,11 @@ fn main() -> std::process::ExitCode {
                 };
                 finish(ontology::run(&files, &options))
             }
-            OntologyCommands::Update { file, domain } => {
-                finish(ontology_update::run(&file, domain.as_deref()))
-            }
+            OntologyCommands::Update {
+                file,
+                domain,
+                dry_run,
+            } => finish(ontology_update::run(&file, domain.as_deref(), dry_run)),
             OntologyCommands::List { domain } => finish(ontology_read::list(domain.as_deref())),
             OntologyCommands::Get { slug, domain } => {
                 finish(ontology_read::get(&slug, domain.as_deref()))
@@ -243,17 +356,61 @@ fn main() -> std::process::ExitCode {
             GoldenCommands::Validate {
                 files,
                 ontology,
+                pending,
+                domain,
+                entity,
                 format,
                 out,
                 strict,
             } => {
                 let options = golden::Options {
                     ontology,
+                    pending,
+                    domain,
+                    entity,
                     format,
                     out,
                     strict,
                 };
                 finish(golden::run(&files, &options))
+            }
+            GoldenCommands::List {
+                entity,
+                domain,
+                limit,
+            } => finish(golden_read::list(
+                entity.as_deref(),
+                domain.as_deref(),
+                limit,
+            )),
+            GoldenCommands::Get {
+                mdm_id,
+                entity,
+                domain,
+            } => finish(golden_read::get(
+                &mdm_id,
+                entity.as_deref(),
+                domain.as_deref(),
+            )),
+            GoldenCommands::Index { entity, domain } => {
+                finish(golden_read::index(entity.as_deref(), domain.as_deref()))
+            }
+        },
+        Commands::Mapping { sub } => match sub {
+            MappingCommands::Get {
+                source_sys,
+                source_id,
+                domain,
+            } => finish(mapping_read::get(
+                &source_sys,
+                &source_id,
+                domain.as_deref(),
+            )),
+        },
+        Commands::Quarantine { sub } => match sub {
+            QuarantineCommands::List { domain } => finish(quarantine_read::list(domain.as_deref())),
+            QuarantineCommands::Get { name, domain } => {
+                finish(quarantine_read::get(&name, domain.as_deref()))
             }
         },
         Commands::Whoami => finish(whoami::run()),

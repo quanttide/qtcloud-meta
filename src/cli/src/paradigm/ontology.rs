@@ -549,6 +549,13 @@ fn check_attribute(
                         reason: format!("不是合法正则：{error}"),
                     });
                 }
+                if info.typ.as_deref() == Some("list") {
+                    violations.push(Violation {
+                        rule: "attributes.pattern".to_string(),
+                        field: format!("attributes.{name}.pattern"),
+                        reason: "list 类型不带 pattern".to_string(),
+                    });
+                }
                 info.pattern = Some(pattern.to_string());
             }
             None => violations.push(Violation {
@@ -561,6 +568,13 @@ fn check_attribute(
 
     let mut enum_without_values = false;
     if let Some(value) = map.get("values") {
+        if info.typ.as_deref() == Some("list") {
+            violations.push(Violation {
+                rule: "attributes.values".to_string(),
+                field: format!("attributes.{name}.values"),
+                reason: "list 类型不带 values".to_string(),
+            });
+        }
         match value.as_sequence() {
             Some(items) if items.is_empty() => violations.push(Violation {
                 rule: "attributes.values".to_string(),

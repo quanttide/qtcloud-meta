@@ -2,10 +2,21 @@
 
 ## [0.1.1-beta.1] - 2026-12-24
 
+### Added
+
+- `--version`：打印包版本（`qtcloud-meta {版本}`）
+- `golden validate` 增 `--pending`：按待判数据外壳（`source_sys` / `source_id` / 可选 `synced_at` / `data`）与本体属性、约束校验，报告标题与摘要切待判口径；增 `--domain` + `--entity`：只读从服务端取本体当规则（与 `--ontology` 二选一），并在结论提示缺省本体仅适用于 `meta/category`
+- 只读命令：`golden list [--limit N]` / `golden get <mdm_id>` / `golden index`、`mapping get <source_sys> <source_id>`、`quarantine list` / `quarantine get <name>`——走 provider 既有域段读口，参数先本地校验、返回体原样打印，补齐写成功后的回读与隔离区查看
+- `ontology update --dry-run`：本地校验与路由预演，不取令牌、不发请求
+- `paradigm within`、`paradigm between`、`property calibrate` 增 `--examples-dir <目录>`：只在指定目录下找表（兼容 `<目录>/examples/...` 与 `<目录>/...`），不再向上搜索
+- 与 provider 共用 `fixtures/conformance/` 判据一致性夹具（Rust 侧 `tests/conformance_cli.rs` 同跑）
+
 ### Changed
 
-- 段间晋级：`0.1.1-alpha.1` → `0.1.1-beta.1`——领域隔离线 alpha 段判据达成（域形状落地、测试全绿；`meta` 与 `pay` 两域迁移完成且读回与迁移前一致；网关新路由登记生效）；beta 段本端位无新命令，版本号与其余四端位同号
-- 文档状态标注同步到 `0.1.1-beta.1`
+- 段间晋级：`0.1.1-alpha.1` → `0.1.1-beta.1`——领域隔离线 alpha 段判据达成（域形状落地、测试全绿；`meta` 与 `pay` 两域迁移完成且读回与迁移前一致；网关新路由登记生效）；五端位版本号同号
+- `ontology update` 提交前先按本体子集在本地完整校验（不合规列规则/字段/原因、不发请求），服务端仍按同一子集再验
+- `ontology validate` 收紧 `list` 属性：带 `values` 或 `pattern` 判不合规（与 provider、SKILL 口径一致）
+- 文档状态标注同步到 `0.1.1-beta.1`（含新命令与参数）
 
 ## [0.1.1-alpha.1] - 2026-12-24
 

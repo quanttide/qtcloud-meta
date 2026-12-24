@@ -10,9 +10,10 @@
 //! 共用同一份，不各算一遍。
 
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 use super::super::common::{Report, Results};
-use super::common::{Narration, drive, load_table};
+use super::common::{Narration, drive, load_table_in};
 pub use super::common::{Options, mapping_key};
 
 // ───────────────────────── YAML 映射/冲突 schema ─────────────────────────
@@ -66,7 +67,16 @@ pub struct TranslationInfo {
 
 /// 读映射表。文件不存在视为「没有映射规则」，返回 `None`，不是错误。
 pub fn load_mapping(from: &str, to: &str) -> Result<Option<BetweenDef>, String> {
-    load_table(&mapping_key(from, to), "映射")
+    load_mapping_in(from, to, None)
+}
+
+/// 带 `--examples-dir` 的读映射表。
+pub fn load_mapping_in(
+    from: &str,
+    to: &str,
+    base: Option<&Path>,
+) -> Result<Option<BetweenDef>, String> {
+    load_table_in(&mapping_key(from, to), "映射", base)
 }
 
 // ───────────────────────── 五步 ─────────────────────────
@@ -177,8 +187,11 @@ pub fn build_report(
 /// 未注册范式写「未注册，停」并以错误退出；规则缺失是停机位，返回 `Ok(())`。
 pub fn run(from: &str, to: &str, options: &Options) -> Result<(), String> {
     drive(from, to, options, |from_name, to_name, commitment| {
-        let table = load_mapping(from, to)?;
-        let hint = super::common::fill_hint_for(&mapping_key(from, to));
+        let table = load_mapping_in(from, to, options.examples_dir.as_deref())?;
+        let hint = super::common::fill_hint_for_in(
+            &mapping_key(from, to),
+            options.examples_dir.as_deref(),
+        );
         Ok(build_report(
             from_name,
             to_name,

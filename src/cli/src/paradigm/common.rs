@@ -10,7 +10,7 @@
 //! 两个出口共用同一份 [`Report`]，不各算一遍。
 
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::between::TranslationInfo;
 use super::ontology::ValidatedInfo;
@@ -28,6 +28,25 @@ const MAX_UP: usize = 8;
 /// 子目录形如 `examples/paradigm`、`examples/between`。文件优先、内置快照保底：
 /// 仓库内跑读到的是正本，装完的二进制在任意目录运行时回落到打包时的快照。
 pub fn find_table_file(subdir: &str, file: &str) -> Option<PathBuf> {
+    find_table_file_with_base(None, subdir, file)
+}
+
+/// 指定 `--examples-dir` 时只在给定目录下找，不再向上搜索；
+/// 兼容直接给 `examples` 目录或包含 `examples/` 的上级目录两种写法。
+pub fn find_table_file_with_base(base: Option<&Path>, subdir: &str, file: &str) -> Option<PathBuf> {
+    if let Some(base) = base {
+        let direct = base.join(subdir).join(file);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if let Some(rel) = subdir.strip_prefix("examples/") {
+            let alt = base.join(rel).join(file);
+            if alt.is_file() {
+                return Some(alt);
+            }
+        }
+        return None;
+    }
     let mut dir = std::env::current_dir().ok()?;
     for _ in 0..MAX_UP {
         let candidate = dir.join(subdir).join(file);
@@ -45,8 +64,16 @@ pub fn find_table_file(subdir: &str, file: &str) -> Option<PathBuf> {
 ///
 /// 停机位的回路就靠这句：人照着补完文件，复跑即接上。
 pub fn fill_hint(subdir: &str, file: &str) -> String {
-    match find_table_file(subdir, file) {
+    fill_hint_with_base(None, subdir, file)
+}
+
+/// 带 `--examples-dir` 的填表提示：显式目录下找不到时不再指回仓库路径。
+pub fn fill_hint_with_base(base: Option<&Path>, subdir: &str, file: &str) -> String {
+    match find_table_file_with_base(base, subdir, file) {
         Some(path) => format!("在 {} 补规则后复跑本命令即接上", path.display()),
+        None if base.is_some() => format!(
+            "在 --examples-dir 下的 {subdir}/{file} 新建并补规则后复跑本命令即接上（指定目录下未找到该表）"
+        ),
         None => format!(
             "在仓库 {subdir}/{file} 新建并补规则后复跑本命令即接上（当前目录向上未找到表目录）"
         ),
@@ -396,8 +423,18 @@ fn render_attribute(attribute: &super::ontology::AttributeInfo) -> String {
 
 /// 黄金记录校验版式：三步轨迹 + 逐条摘要（合规交代 mdm_id，不合规逐条列规则、字段、原因）。
 fn render_golden(report: &Report) -> String {
+    let pending = report
+        .results
+        .golden
+        .as_ref()
+        .is_some_and(|golden| golden.pending);
     let mut out = String::new();
-    out.push_str(&format!("# 黄金记录校验报告：{}\n\n", report.category));
+    let title = if pending {
+        "待判数据校验报告"
+    } else {
+        "黄金记录校验报告"
+    };
+    out.push_str(&format!("# {title}：{}\n\n", report.category));
     for step in &report.trace {
         if let Some(note) = &step.note {
             out.push_str(&format!("- {}：{note}\n", step.name));
@@ -415,10 +452,12 @@ fn render_golden(report: &Report) -> String {
                 format!("不合规（{} 处）", validation.violations.len())
             };
             out.push_str(&format!("\n### {}：{status}\n", validation.file));
-            out.push_str(&format!(
-                "- mdm_id：{}\n",
-                validation.mdm_id.as_deref().unwrap_or("（未解析到）")
-            ));
+            if !golden.pending {
+                out.push_str(&format!(
+                    "- mdm_id：{}\n",
+                    validation.mdm_id.as_deref().unwrap_or("（未解析到）")
+                ));
+            }
             if !validation.violations.is_empty() {
                 out.push_str("- 不合规项：\n");
                 for violation in &validation.violations {

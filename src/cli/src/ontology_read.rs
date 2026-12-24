@@ -9,8 +9,8 @@
 use crate::paradigm::ontology;
 use crate::whoami;
 
-/// GET 网关并把响应体原样打印到 stdout；非成功按错误体报 `HTTP 状态：code：message`。
-fn fetch_and_print(endpoint: &str) -> Result<(), String> {
+/// GET 网关并返回响应体；非成功按错误体报 `HTTP 状态：code：message`。
+pub(crate) fn fetch_text(endpoint: &str) -> Result<String, String> {
     let client = whoami::http_client()?;
     let response = client
         .get(endpoint)
@@ -22,14 +22,20 @@ fn fetch_and_print(endpoint: &str) -> Result<(), String> {
         if body.trim().is_empty() {
             return Err("服务端返回空响应体".to_string());
         }
-        print!("{body}");
-        return Ok(());
+        return Ok(body);
     }
     Err(format!(
         "HTTP {}：{}",
         status.as_u16(),
         whoami::describe_error(&body)
     ))
+}
+
+/// GET 网关并把响应体原样打印到 stdout。
+fn fetch_and_print(endpoint: &str) -> Result<(), String> {
+    let body = fetch_text(endpoint)?;
+    print!("{body}");
+    Ok(())
 }
 
 /// 执行 `ontology list [--domain <domain>]`：不给域时 GET `<基址>/domains` 列全部域，

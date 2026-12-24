@@ -1,12 +1,12 @@
 //! 本体写入：读本地本体 YAML 原文，按文件内 domain 与 slug 整份
 //! `PUT <基址>/domains/{domain}/ontology/{slug}`。
 //!
-//! 请求体就是文件原文，不做解析、不做本地本体校验——但要从顶层 `domain` 与 `slug`
-//! 取路由，缺任一项或格式不合法在本地报错、不发请求；`--domain` 可省，给了且与
-//! 文件内 `domain` 不一致也在本地报错、不发请求；合不合规由服务端按
+//! 请求体就是文件原文；发请求前先在本地按同一套本体子集校验（不合规不出门），
+//! 并从顶层 `domain` 与 `slug` 取路由，缺任一项或格式不合法在本地报错、不发请求；
+//! `--domain` 可省，给了且与文件内 `domain` 不一致也在本地报错、不发请求；
+//! `--dry-run` 只做本地校验与路由预演，不取令牌、不发请求。服务端仍按
 //! `docs/dev-guide/provider.md` 第 4 节的本体子集判：合规 200 且整份替换服务端本体，
-//! 不合规 400 `validation_failed` 且不覆盖原本体。客户端只负责本地文件可读、非空、
-//! 取 slug，以及带 Bearer 令牌发请求并转报结果。
+//! 不合规 400 `validation_failed` 且不覆盖原本体。
 //!
 //! 认证与 `whoami` 共用：网关基址取 `QTCLOUD_META_API_BASE_URL`（默认
 //! `https://api.quanttide.com/qtcloud-meta`），令牌从共享凭据文件里键为
@@ -48,11 +48,8 @@ fn parse_updated(body: &str) -> Result<Updated, String> {
     })
 }
 
-/// 执行 `ontology update`：先取令牌与读文件（任一不过都不发请求），再 PUT 原文。
-pub fn run(file: &Path, domain_arg: Option<&str>) -> Result<(), String> {
-    let base = whoami::base_url();
-    let issuer = whoami::auth_issuer(&base);
-    let token = whoami::token(&issuer)?;
+/// 执行 `ontology update`：读文件 → 本地校验与路由检查 →（`--dry-run` 停）→ 取令牌 PUT。
+pub fn run(file: &Path, domain_arg: Option<&str>, dry_run: bool) -> Result<(), String> {
     let text = read_ontology(file)?;
     let file_domain = ontology::read_domain(&text)?;
     let slug = ontology::read_slug(&text)?;
@@ -68,6 +65,35 @@ pub fn run(file: &Path, domain_arg: Option<&str>) -> Result<(), String> {
             ));
         }
     }
+
+    let label = file.display().to_string();
+    let checked = ontology::validate_text(&label, &text)?;
+    if !checked.valid {
+        let details = checked
+            .violations
+            .iter()
+            .map(|violation| {
+                format!(
+                    "[{}] {}：{}",
+                    violation.rule, violation.field, violation.reason
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("；");
+        return Err(format!(
+            "本体不合规（{} 处）：{details}",
+            checked.violations.len()
+        ));
+    }
+
+    if dry_run {
+        println!("预检通过（未写入）：{file_domain}/ontology/{slug}.yaml");
+        return Ok(());
+    }
+
+    let base = whoami::base_url();
+    let issuer = whoami::auth_issuer(&base);
+    let token = whoami::token(&issuer)?;
     let client = whoami::http_client()?;
     let endpoint = format!(
         "{}/domains/{file_domain}/ontology/{slug}",

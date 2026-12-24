@@ -1,0 +1,16 @@
+domain: meta
+slug: conformance
+entity: 校准样本
+identity: {by: code, on_conflict: quarantine}
+id_prefix: MDM-C-
+attributes:
+  code: {type: string, required: true, unique: true}
+  label: {type: string, required: true}
+  kind: {type: enum, values: [alpha, beta], required: true}
+  amount: {type: string, pattern: "^[0-9]+$"}
+  tags: {type: list}
+  note: {type: string}
+constraints:
+  - "kind=beta 时 note 必填"
+  - "label 不可为空"
+  - "tags 不可为空"
