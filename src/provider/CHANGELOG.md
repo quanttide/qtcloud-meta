@@ -10,6 +10,14 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.1-rc.1] - 2026-12-24
+
+### Changed
+
+- 领域隔离线 rc 段：接口形状冻结（域路径、字段、错误码不再变更）；接口与 beta.1 一致，无新接口；beta.1 的 `list` 属性拒 `pattern` 与共享一致性夹具收口
+- `internal/version` = `0.1.1-rc.1`（与 tag 三处同号），版本线与其余四端位同号
+- 文档状态标注同步到 `0.1.1-rc.1`
+
 ## [provider/v0.1.1-beta.1] - 2026-12-24
 
 ### Changed

@@ -1,10 +1,17 @@
 # ROADMAP — qtcloud-meta studio
 
-当前版本 `studio/v0.1.1-beta.1`（领域隔离）：只读工作台（Flutter Web，概览 / 实例 / 本体三页）按域选择（默认 `meta`，可选 `pay`），读面按对象键首段 `{domain}/…` 取，样件按域分组；构建产物未上线，上线仍归本线。设计见 [开发指南](../docs/dev-guide/studio.md)，只读工作台的数据读面见 [接口参考](../docs/api-references/studio.md)。
+当前版本 `studio/v0.1.1-rc.1`（领域隔离）：只读工作台（Flutter Web，概览 / 实例 / 本体三页）按域选择（默认 `meta`，可选 `pay`），读面按对象键首段 `{domain}/…` 取，样件按域分组；构建产物未上线，上线仍归本线。设计见 [开发指南](../docs/dev-guide/studio.md)，只读工作台的数据读面见 [接口参考](../docs/api-references/studio.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增（`alpha.N` → `beta.N` → `rc.N`），不跳 minor；只有工作台形态或字段与旧版不兼容时才升 minor。
 
-## 本版：`studio/v0.1.1-beta.1`（领域隔离）
+## 本版：`studio/v0.1.1-rc.1`（领域隔离，rc 段）
+
+- [x] 接口形状冻结：域路径、字段、错误码不新增变更；本版无代码改动（三页只读与域选择不变）
+- [x] 版本与文档：`pubspec.yaml` → `0.1.1-rc.1`；CHANGELOG 新增 `studio/v0.1.1-rc.1`；文档状态标注同步
+- [ ] 构建产物上线（站点桶与发版流水线）仍待做
+- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
+
+## 已完成（`studio/v0.1.1-beta.1`：领域隔离）
 
 - [x] 概览 / 实例 / 本体三页加域选择（默认 `meta`，可选 `pay`）；读面按对象键首段 `{domain}/…` 取（`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/…`、`{domain}/quarantine/…`；`inbox/` 留根下）；每域默认 slug `meta` → `category`、`pay` → `product`
 - [x] 样件数据按域分组（`meta` 三份本体 + 范畴记录、`pay` 九份本体 + 术语/商品记录）
@@ -38,7 +45,7 @@
 
 ## 本线剩余（studio/v0.1.1 其余项）
 
-- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
+- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（当前在 rc.1，正式版待观察期）
 - 本线其余项：
   - 构建产物上线（建站点桶与发版流水线，部署到静态托管并回读验收）——本次 beta.1 仍未上线。
   - 隔离区与 `inbox/` 的人工处理面（是否开放写操作，待定；本线默认只读）。

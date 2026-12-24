@@ -1,6 +1,6 @@
 # qtcloud-meta CLI
 
-量潮元数据命令行，系统的元认知工具：写资料的 AI 没有连续的记忆，概念容易不一致，它把「什么算一致」立成概念体系，拿去照系统写下的资料。出五份报告：范式内看这套结构自不自洽、能不能复合出新关系；范式间看两个范式之间怎么走映射、缺什么规则；属性校准看字段用法合不合标准；本体校验看一份本体是否落在 provider 规格第 4 节的本体子集内；黄金记录校验按本体与规格第 5.2 节逐条核本地黄金记录（加 `--pending` 则按待判数据外壳与本体属性、约束预检）。`golden create` 把待判数据按域与实体 slug 逐条提交到 provider `/domains/{domain}/golden/{slug}`（提交后的校验、合并、进隔离与索引在服务端完成），`ontology update` 先在本地按本体子集校验再把本地本体 YAML 原文整份写入服务端 `/domains/{domain}/ontology/{slug}`（`--dry-run` 只预检），`ontology list` / `ontology get`、`golden list` / `golden get` / `golden index`、`mapping get`、`quarantine list` / `quarantine get` 只读查服务端对应读口，`whoami` 只读查 qtcloud-auth 账号。报告只出事实，判断由拿报告的一侧做。当前版本 `0.1.1-beta.1`（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）。
+量潮元数据命令行，系统的元认知工具：写资料的 AI 没有连续的记忆，概念容易不一致，它把「什么算一致」立成概念体系，拿去照系统写下的资料。出五份报告：范式内看这套结构自不自洽、能不能复合出新关系；范式间看两个范式之间怎么走映射、缺什么规则；属性校准看字段用法合不合标准；本体校验看一份本体是否落在 provider 规格第 4 节的本体子集内；黄金记录校验按本体与规格第 5.2 节逐条核本地黄金记录（加 `--pending` 则按待判数据外壳与本体属性、约束预检）。`golden create` 把待判数据按域与实体 slug 逐条提交到 provider `/domains/{domain}/golden/{slug}`（提交后的校验、合并、进隔离与索引在服务端完成），`ontology update` 先在本地按本体子集校验再把本地本体 YAML 原文整份写入服务端 `/domains/{domain}/ontology/{slug}`（`--dry-run` 只预检），`ontology list` / `ontology get`、`golden list` / `golden get` / `golden index`、`mapping get`、`quarantine list` / `quarantine get` 只读查服务端对应读口，`whoami` 只读查 qtcloud-auth 账号。报告只出事实，判断由拿报告的一侧做。当前版本 `0.1.1-rc.1`（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）。
 
 ## 安装
 

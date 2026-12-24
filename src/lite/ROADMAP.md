@@ -1,10 +1,16 @@
 # ROADMAP — qtcloud-meta lite
 
-当前版本 `lite/v0.1.1-beta.1`（领域隔离）：量潮元元的网页版只读展示站（Vite + React + TS），已切到网关接口——首页与标准范畴（两个九宫格 18 格 + Context、Archive）全部从 `GET /qtcloud-meta/categories` 取数，带加载态、错误态（可重试）与空数据态。`0.1.1-beta.1` 补一句域说明：范畴端点是元云元数据、不属任何域，读面路径不动。
+当前版本 `lite/v0.1.1-rc.1`（领域隔离）：量潮元元的网页版只读展示站（Vite + React + TS），已切到网关接口——首页与标准范畴（两个九宫格 18 格 + Context、Archive）全部从 `GET /qtcloud-meta/categories` 取数，带加载态、错误态（可重试）与空数据态。`0.1.1-beta.1` 补一句域说明：范畴端点是元云元数据、不属任何域，读面路径不动。
 
 版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增（`alpha.N` → `beta.N` → `rc.N`），不跳 minor；只有页面路由、数据结构与旧版不兼容时才升 minor。
 
-## 本版：`lite/v0.1.1-beta.1`（领域隔离）
+## 本版：`lite/v0.1.1-rc.1`（领域隔离，rc 段）
+
+- [x] 接口形状冻结：域路径、字段、错误码不新增变更；本版无代码改动（读面 `/categories*` 不变）
+- [x] 版本与文档：`package.json` / `package-lock.json` → `0.1.1-rc.1`；CHANGELOG 新增 `lite/v0.1.1-rc.1`；文档状态标注同步
+- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
+
+## 已完成（`lite/v0.1.1-beta.1`：领域隔离）
 
 - [x] 读面仍走 `/categories` 与 `/categories/{name}`（元云元数据、不属任何域），路径不动；README 与 `docs/api-references/lite.md`、`docs/dev-guide/lite.md` 补一句域说明
 - [x] 本版无代码改动；`package.json` 版本 `0.1.0` → `0.1.1-beta.1`，CHANGELOG 新增 `## [lite/v0.1.1-beta.1] - 2026-12-24`
@@ -37,7 +43,7 @@
 
 ## 本线剩余（lite/v0.1.1 其余项）
 
-- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
+- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（当前在 rc.1，正式版待观察期）
 - 本线其余项：
   - 若主数据读面（黄金记录、映射、索引）与只读工作台定稿，评估「实例只读查询」页是否入站；不在页面里做写操作。
   - 按需接 `GET /categories/{name}` 做单格详情或校验；当前展示页一次取整份，不逐格请求。

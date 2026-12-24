@@ -6,7 +6,7 @@
 | 对应规格 | 《基于 OSS 的多本体主数据整合 MVP 规格书（精简实现版）》v1.3 |
 | API 类型 | REST 风格资源读写口（provider 网关端点），按 domain + slug 分片；数据面仍是对象存储对象 |
 | 存储基座 | OSS/S3 兼容 |
-| 状态 | 已实现（`provider/v0.1.1-beta.1`） |
+| 状态 | 已实现（`provider/v0.1.1-rc.1`） |
 
 ---
 

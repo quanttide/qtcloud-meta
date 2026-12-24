@@ -4,7 +4,7 @@ lite 接口参考（只消费的只读接口）
 端位 lite（包名 `qtcloud-meta-lite`，网页版只读站）
 接口类型 只消费；本身不提供任何服务端接口
 消费对象 provider 只读端点，经标准 API 网关 `https://api.quanttide.com/qtcloud-meta`
-现状 lite 从 `GET /qtcloud-meta/categories` 取整份标准范畴渲染；不读内置数据、不调用写接口；当前版本 `lite/v0.1.1-beta.1`
+现状 lite 从 `GET /qtcloud-meta/categories` 取整份标准范畴渲染；不读内置数据、不调用写接口；当前版本 `lite/v0.1.1-rc.1`
 事实源 接口形状取自 `src/provider/internal/api/{categories,cors,response}.go` 与 [src/provider/README.md](../../src/provider/README.md)；样本内容取自 [src/provider/testdata/categories.json](../../src/provider/testdata/categories.json)；消费侧代码在 `src/lite/src/{models.ts,categories.ts}`
 对应开发指南 [dev-guide/lite.md](../dev-guide/lite.md)
 

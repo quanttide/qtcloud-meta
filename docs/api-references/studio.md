@@ -8,7 +8,7 @@
 
 消费对象 对象存储文件级读面：`ListObjectsV2` 与 `GET object`（OSS/S3 兼容）；路径按域取 `{domain}/…`
 
-现状 三页只读（概览 / 实例 / 本体），页头可切域（默认 `meta`，可选 `pay`）；内置样例与对象存储两套数据源可切；当前版本 `studio/v0.1.1-beta.1`，构建产物未上线
+现状 三页只读（概览 / 实例 / 本体），页头可切域（默认 `meta`，可选 `pay`）；内置样例与对象存储两套数据源可切；当前版本 `studio/v0.1.1-rc.1`，构建产物未上线
 
 事实源 `src/studio/lib/{repo.dart,oss_repo.dart,sample_data.dart,pages/*.dart}`、[src/studio/README.md](../../src/studio/README.md)、`docs/dev-guide/provider.md`（对象布局）
 

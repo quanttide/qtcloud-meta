@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1-rc.1] - 2026-12-24
+
+### 变更
+
+- 领域隔离线 rc 段：命令面与报告字段冻结（含 beta.1 新增 `--version`、待判校验、只读命令、`--examples-dir`、`ontology update --dry-run`）；此后只收缺陷与文档
+- `Cargo.toml` / `Cargo.lock` → `0.1.1-rc.1`，版本线与其余四端位同号
+- 文档状态标注同步到 `0.1.1-rc.1`
+
 ## [0.1.1-beta.1] - 2026-12-24
 
 ### Added
