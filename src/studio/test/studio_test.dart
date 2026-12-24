@@ -27,20 +27,62 @@ void main() {
 
     // 概览
     expect(find.text('概览'), findsWidgets);
-    expect(find.text('最近黄金记录（List golden/category/）'), findsOneWidget);
+    expect(
+      find.text('最近黄金记录（List meta/golden/category/）'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('count-golden')), findsOneWidget);
 
     // 实例
     await _goTo(tester, '实例');
     expect(find.byKey(const ValueKey('instance-search-field')), findsOneWidget);
     expect(find.text('查询结果'), findsOneWidget);
-    expect(find.text('黄金记录列表（List golden/category/）'), findsOneWidget);
+    expect(
+      find.text('黄金记录列表（List meta/golden/category/）'),
+      findsOneWidget,
+    );
 
     // 本体
     await _goTo(tester, '本体');
-    expect(find.text('文件：ontology/category.yaml'), findsOneWidget);
+    expect(find.text('文件：meta/ontology/category.yaml'), findsOneWidget);
     expect(find.byKey(const ValueKey('ontology-raw')), findsOneWidget);
     expect(find.text('说明：本体由人工维护；工作台只读，不提供编辑。'), findsOneWidget);
+  });
+
+  testWidgets('域选择切到 pay，三页读面跟着变', (tester) async {
+    await _pumpStudio(tester);
+    String countOf(String key) =>
+        tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
+    // 默认 meta 域
+    expect(countOf('count-golden'), '5');
+
+    await tester.tap(find.byKey(const ValueKey('domain-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pay').last);
+    await tester.pumpAndSettle();
+
+    // pay 域默认看 product slug，样件 3 条商品记录 + 1 条映射。
+    expect(
+      find.text('最近黄金记录（List pay/golden/product/）'),
+      findsOneWidget,
+    );
+    expect(countOf('count-golden'), '3');
+    expect(countOf('count-mapping'), '1');
+
+    await _goTo(tester, '实例');
+    expect(
+      find.text('黄金记录列表（List pay/golden/product/）'),
+      findsOneWidget,
+    );
+
+    await _goTo(tester, '本体');
+    expect(find.text('文件：pay/ontology/product.yaml'), findsOneWidget);
+    final raw = tester.widget<SelectableText>(
+      find.byKey(const ValueKey('ontology-raw')),
+    );
+    expect(raw.data, contains('slug: product'));
+    expect(raw.data, contains('domain: pay'));
   });
 
   testWidgets('概览计数从 repo 取数且标出非实时', (tester) async {
@@ -58,13 +100,13 @@ void main() {
     // 换一份自定义 repo，计数随 repo 变，确认不是写死的。
     final now = DateTime.utc(2026, 12, 24, 10);
     final custom = SampleStudioRepo(objects: {
-      'golden/category/index.json': SampleEntry('{}', now),
-      'golden/category/MDM-F-000001.json': SampleEntry('{}', now),
-      'golden/category/MDM-F-000002.json': SampleEntry('{}', now),
-      'mapping/gallery/Report.json': SampleEntry('{}', now),
+      'meta/golden/category/index.json': SampleEntry('{}', now),
+      'meta/golden/category/MDM-F-000001.json': SampleEntry('{}', now),
+      'meta/golden/category/MDM-F-000002.json': SampleEntry('{}', now),
+      'meta/mapping/gallery/Report.json': SampleEntry('{}', now),
       'inbox/a.json': SampleEntry('{}', now),
-      'quarantine/b.json': SampleEntry('{}', now),
-      'quarantine/b.error.json': SampleEntry('{}', now),
+      'meta/quarantine/b.json': SampleEntry('{}', now),
+      'meta/quarantine/b.error.json': SampleEntry('{}', now),
     });
     await _pumpStudio(tester, repo: custom);
     expect(countOf('count-golden'), '2');
@@ -139,6 +181,7 @@ void main() {
     final raw = tester.widget<SelectableText>(
       find.byKey(const ValueKey('ontology-raw')),
     );
+    expect(raw.data, contains('domain: meta'));
     expect(raw.data, contains('slug: category'));
     expect(raw.data, contains('entity: 范畴'));
     expect(raw.data, contains('identity: {by: name, on_conflict: quarantine}'));
@@ -147,7 +190,7 @@ void main() {
 
   testWidgets('本体缺失时显示“本体文件缺失”', (tester) async {
     final repo = SampleStudioRepo(objects: {
-      'golden/category/index.json': SampleEntry('{}', DateTime.utc(2026)),
+      'meta/golden/category/index.json': SampleEntry('{}', DateTime.utc(2026)),
     });
     await _pumpStudio(tester, repo: repo);
     await _goTo(tester, '本体');

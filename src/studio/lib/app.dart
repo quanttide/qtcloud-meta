@@ -36,6 +36,15 @@ class StudioHome extends StatefulWidget {
 class _StudioHomeState extends State<StudioHome> {
   int _index = 0;
   int _refreshTick = 0;
+  String _domain = 'meta';
+
+  // 每域默认看的实体 slug：meta 看范畴，pay 看商品。
+  static const _domainSlugs = <String, String>{
+    'meta': 'category',
+    'pay': 'product',
+  };
+
+  String get _slug => _domainSlugs[_domain] ?? 'category';
 
   static const _destinations = <NavigationRailDestination>[
     NavigationRailDestination(
@@ -56,14 +65,29 @@ class _StudioHomeState extends State<StudioHome> {
   ];
 
   Widget _buildPage() {
-    final key = ValueKey('page-$_index-$_refreshTick');
+    final key = ValueKey('page-$_index-$_refreshTick-$_domain');
     switch (_index) {
       case 0:
-        return OverviewPage(key: key, repo: widget.repo);
+        return OverviewPage(
+          key: key,
+          repo: widget.repo,
+          domain: _domain,
+          slug: _slug,
+        );
       case 1:
-        return InstancesPage(key: key, repo: widget.repo);
+        return InstancesPage(
+          key: key,
+          repo: widget.repo,
+          domain: _domain,
+          slug: _slug,
+        );
       default:
-        return OntologyPage(key: key, repo: widget.repo);
+        return OntologyPage(
+          key: key,
+          repo: widget.repo,
+          domain: _domain,
+          slug: _slug,
+        );
     }
   }
 
@@ -113,6 +137,27 @@ class _StudioHomeState extends State<StudioHome> {
                         ),
                         const SizedBox(width: 12),
                         Text(
+                          '域：',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        DropdownButton<String>(
+                          key: const ValueKey('domain-selector'),
+                          value: _domain,
+                          isDense: true,
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() => _domain = value);
+                          },
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'meta', child: Text('meta')),
+                            DropdownMenuItem(value: 'pay', child: Text('pay')),
+                          ],
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
                           '数据源：${widget.repo.label}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
@@ -121,8 +166,7 @@ class _StudioHomeState extends State<StudioHome> {
                         const SizedBox(width: 8),
                         OutlinedButton.icon(
                           key: const ValueKey('refresh-button'),
-                          onPressed: () =>
-                              setState(() => _refreshTick += 1),
+                          onPressed: () => setState(() => _refreshTick += 1),
                           icon: const Icon(Icons.refresh, size: 18),
                           label: const Text('刷新'),
                         ),

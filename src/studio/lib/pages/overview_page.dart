@@ -10,12 +10,16 @@ class OverviewPage extends StatefulWidget {
   const OverviewPage({
     super.key,
     required this.repo,
+    this.domain = 'meta',
     this.slug = 'category',
   });
 
   final StudioRepo repo;
 
-  /// 实体 slug：黄金记录按 `golden/{slug}/` 分片。
+  /// 域：对象键首段（`{domain}/…`）。
+  final String domain;
+
+  /// 实体 slug：黄金记录按 `{domain}/golden/{slug}/` 分片。
   final String slug;
 
   @override
@@ -83,10 +87,13 @@ class _OverviewPageState extends State<OverviewPage> {
 
   Future<_OverviewData> _load() async {
     final repo = widget.repo;
-    final goldenAll = await repo.listObjects('golden/${widget.slug}/');
-    final mappingAll = await repo.listObjects('mapping/');
+    final goldenAll =
+        await repo.listObjects('${widget.domain}/golden/${widget.slug}/');
+    final mappingAll = await repo.listObjects('${widget.domain}/mapping/');
+    // inbox/ 是根下的待消费区，不属任何域（见 provider 对象布局）。
     final inboxAll = await repo.listObjects('inbox/');
-    final quarantineAll = await repo.listObjects('quarantine/');
+    final quarantineAll =
+        await repo.listObjects('${widget.domain}/quarantine/');
 
     // 黄金记录计数排除 index.json。
     final golden = goldenAll.where((o) => o.name != 'index.json').toList()
@@ -211,7 +218,9 @@ class _OverviewPageState extends State<OverviewPage> {
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 24),
-              _SectionTitle('最近黄金记录（List golden/${widget.slug}/）'),
+              _SectionTitle(
+                '最近黄金记录（List ${widget.domain}/golden/${widget.slug}/）',
+              ),
               if (data.recentGolden.isEmpty)
                 const _EmptyHint('暂无黄金记录')
               else

@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [studio/v0.1.1-beta.1] - 2026-12-24
+
+### 变更
+
+- 领域隔离落地：页头加域选择（默认 `meta`，可选 `pay`）；三页读面按对象键首段 `{domain}/…` 取（`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/…`、`{domain}/quarantine/…`；`inbox/` 留根下）；每域默认 slug：`meta` → `category`、`pay` → `product`
+- 样件按域分组：`meta` 三份本体 + 范畴记录（另映射、隔离、inbox 样例）；`pay` 九份本体 + 商品 / 术语记录；三份自举本体样例补 `domain: meta`
+- `flutter analyze` 无告警、`flutter test` 8 条全绿（含域切换用例）；构建产物上线仍未做（待建站点桶与发版流水线）
+- `pubspec.yaml` 版本 `0.1.0` → `0.1.1-beta.1`
+
 ## [studio/v0.1.0] - 2026-12-24
 
 ### 变更

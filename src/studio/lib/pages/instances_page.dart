@@ -10,12 +10,16 @@ class InstancesPage extends StatefulWidget {
   const InstancesPage({
     super.key,
     required this.repo,
+    this.domain = 'meta',
     this.slug = 'category',
   });
 
   final StudioRepo repo;
 
-  /// 实体 slug：黄金记录按 `golden/{slug}/` 分片。
+  /// 域：对象键首段（`{domain}/…`）。
+  final String domain;
+
+  /// 实体 slug：黄金记录按 `{domain}/golden/{slug}/` 分片。
   final String slug;
 
   @override
@@ -54,17 +58,17 @@ class _InstancesPageState extends State<InstancesPage> {
       _listError = null;
     });
     try {
-      final all = await widget.repo.listObjects('golden/${widget.slug}/');
-      final records =
-          all.where((o) => o.name != 'index.json').toList()
-            ..sort((a, b) {
-              final am = a.lastModified;
-              final bm = b.lastModified;
-              if (am == null && bm == null) return 0;
-              if (am == null) return 1;
-              if (bm == null) return -1;
-              return bm.compareTo(am);
-            });
+      final all = await widget.repo
+          .listObjects('${widget.domain}/golden/${widget.slug}/');
+      final records = all.where((o) => o.name != 'index.json').toList()
+        ..sort((a, b) {
+          final am = a.lastModified;
+          final bm = b.lastModified;
+          if (am == null && bm == null) return 0;
+          if (am == null) return 1;
+          if (bm == null) return -1;
+          return bm.compareTo(am);
+        });
       if (!mounted) return;
       setState(() {
         _records = records;
@@ -91,7 +95,7 @@ class _InstancesPageState extends State<InstancesPage> {
     });
     try {
       final repo = widget.repo;
-      final goldenPrefix = 'golden/${widget.slug}/';
+      final goldenPrefix = '${widget.domain}/golden/${widget.slug}/';
       String? resultKey;
 
       if (input.startsWith('MDM-')) {
@@ -103,7 +107,8 @@ class _InstancesPageState extends State<InstancesPage> {
         final sys = input.substring(0, idx).trim();
         final id = input.substring(idx + 1).trim();
         if (sys.isNotEmpty && id.isNotEmpty) {
-          final mapRaw = await repo.getObject('mapping/$sys/$id.json');
+          final mapRaw =
+              await repo.getObject('${widget.domain}/mapping/$sys/$id.json');
           final map = _tryDecode(mapRaw);
           final mdmId = map?['mdm_id']?.toString();
           if (mdmId != null && mdmId.isNotEmpty) {
@@ -214,9 +219,7 @@ class _InstancesPageState extends State<InstancesPage> {
                     if (_searching) const LinearProgressIndicator(),
                     if (_searchError != null)
                       SelectableText('读取失败：$_searchError'),
-                    if (!_searching &&
-                        _searchError == null &&
-                        _notFound)
+                    if (!_searching && _searchError == null && _notFound)
                       const SelectableText('未找到', key: ValueKey('not-found')),
                     if (_resultRaw != null)
                       SelectableText(
@@ -239,7 +242,7 @@ class _InstancesPageState extends State<InstancesPage> {
             children: [
               Expanded(
                 child: Text(
-                  '黄金记录列表（List golden/${widget.slug}/）',
+                  '黄金记录列表（List ${widget.domain}/golden/${widget.slug}/）',
                   style: theme.textTheme.titleMedium,
                 ),
               ),
@@ -270,7 +273,8 @@ class _InstancesPageState extends State<InstancesPage> {
                   child: ListTile(
                     dense: true,
                     title: Text(o.name, style: monoStyle),
-                    subtitle: Text('LastModified ${formatDate(o.lastModified)}'),
+                    subtitle:
+                        Text('LastModified ${formatDate(o.lastModified)}'),
                     trailing: TextButton(
                       onPressed: () =>
                           showObjectDialog(context, widget.repo, o.key),

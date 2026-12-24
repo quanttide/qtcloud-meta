@@ -7,12 +7,16 @@ class OntologyPage extends StatefulWidget {
   const OntologyPage({
     super.key,
     required this.repo,
+    this.domain = 'meta',
     this.slug = 'category',
   });
 
   final StudioRepo repo;
 
-  /// 实体 slug：本体按 `ontology/{slug}.yaml` 分片。
+  /// 域：对象键首段（`{domain}/…`）。
+  final String domain;
+
+  /// 实体 slug：本体按 `{domain}/ontology/{slug}.yaml` 分片。
   final String slug;
 
   @override
@@ -20,7 +24,7 @@ class OntologyPage extends StatefulWidget {
 }
 
 class _OntologyPageState extends State<OntologyPage> {
-  String get ontologyKey => 'ontology/${widget.slug}.yaml';
+  String get ontologyKey => '${widget.domain}/ontology/${widget.slug}.yaml';
 
   late final Future<String?> _future;
 
