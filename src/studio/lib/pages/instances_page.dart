@@ -7,9 +7,16 @@ import '../repo.dart';
 import '../widgets/object_dialog.dart';
 
 class InstancesPage extends StatefulWidget {
-  const InstancesPage({super.key, required this.repo});
+  const InstancesPage({
+    super.key,
+    required this.repo,
+    this.slug = 'category',
+  });
 
   final StudioRepo repo;
+
+  /// 实体 slug：黄金记录按 `golden/{slug}/` 分片。
+  final String slug;
 
   @override
   State<InstancesPage> createState() => _InstancesPageState();
@@ -47,7 +54,7 @@ class _InstancesPageState extends State<InstancesPage> {
       _listError = null;
     });
     try {
-      final all = await widget.repo.listObjects('golden/customer/');
+      final all = await widget.repo.listObjects('golden/${widget.slug}/');
       final records =
           all.where((o) => o.name != 'index.json').toList()
             ..sort((a, b) {
@@ -84,13 +91,14 @@ class _InstancesPageState extends State<InstancesPage> {
     });
     try {
       final repo = widget.repo;
+      final goldenPrefix = 'golden/${widget.slug}/';
       String? resultKey;
 
       if (input.startsWith('MDM-')) {
-        // MDM-C-000123 → GET golden/customer/MDM-C-000123.json
-        resultKey = 'golden/customer/$input.json';
+        // MDM-F-000001 → GET golden/{slug}/MDM-F-000001.json
+        resultKey = '$goldenPrefix$input.json';
       } else if (input.contains(':')) {
-        // crm:C100 → GET mapping/crm/C100.json → mdm_id → GET 黄金记录
+        // gallery:Report → GET mapping/gallery/Report.json → mdm_id → GET 黄金记录
         final idx = input.indexOf(':');
         final sys = input.substring(0, idx).trim();
         final id = input.substring(idx + 1).trim();
@@ -99,16 +107,16 @@ class _InstancesPageState extends State<InstancesPage> {
           final map = _tryDecode(mapRaw);
           final mdmId = map?['mdm_id']?.toString();
           if (mdmId != null && mdmId.isNotEmpty) {
-            resultKey = 'golden/customer/$mdmId.json';
+            resultKey = '$goldenPrefix$mdmId.json';
           }
         }
       } else {
-        // credit_code → GET golden/customer/index.json → mdm_id → GET 黄金记录
-        final indexRaw = await repo.getObject('golden/customer/index.json');
+        // 识别字段 name（范畴）→ GET golden/{slug}/index.json → mdm_id → GET 黄金记录
+        final indexRaw = await repo.getObject('${goldenPrefix}index.json');
         final index = _tryDecode(indexRaw);
         final mdmId = index?[input]?.toString();
         if (mdmId != null && mdmId.isNotEmpty) {
-          resultKey = 'golden/customer/$mdmId.json';
+          resultKey = '$goldenPrefix$mdmId.json';
         }
       }
 
@@ -163,7 +171,7 @@ class _InstancesPageState extends State<InstancesPage> {
                   key: const ValueKey('instance-search-field'),
                   decoration: const InputDecoration(
                     labelText: '查询',
-                    hintText: 'MDM-C-000123 / 91310000MA1KXXXX / crm:C100',
+                    hintText: 'MDM-F-000001 / Report / gallery:Report',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
@@ -180,7 +188,7 @@ class _InstancesPageState extends State<InstancesPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            '提示：支持 mdm_id、credit_code、source_sys:source_id',
+            '提示：支持 mdm_id、识别字段 name、source_sys:source_id',
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
@@ -231,7 +239,7 @@ class _InstancesPageState extends State<InstancesPage> {
             children: [
               Expanded(
                 child: Text(
-                  '黄金记录列表（List golden/customer/）',
+                  '黄金记录列表（List golden/${widget.slug}/）',
                   style: theme.textTheme.titleMedium,
                 ),
               ),

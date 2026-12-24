@@ -1,10 +1,16 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.0-beta.6`：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.0-rc.1`，接口形状已冻结：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`、黄金记录校验 `golden validate`、黄金记录提交 `golden create` 与账号查询 `whoami`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入只把原文整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.0-beta.6`（已完成，自举三份本体与通用约束）
+## 本版：`cli/v0.1.0-rc.1`（接口形状冻结）
+
+- [x] 接口形状冻结：子命令名、参数与报告字段全部冻结——本体按实体 slug 分片，写口 `POST /golden/{slug}` 与 `PUT /ontology/{slug}`，本体子集含 `slug` / `id_prefix` / `list` / 两类通用约束语法，`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`；此后只接受缺陷修复与文档改动
+- [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.0-rc.1`，CHANGELOG 新增 `## [0.1.0-rc.1] - 2026-12-24`（与 tag `cli/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 状态标注同步；`validate-version.sh` / `validate-changelog.sh` 均过
+- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
+
+## 已完成（beta 段收尾：`cli/v0.1.0-beta.6`，自举三份本体与通用约束）
 
 - [x] 本体改为三份自举正本：`examples/ontology/category.yaml`（范畴，slug: category、id_prefix: MDM-F-）、`ontology.yaml`（本体，slug: ontology、id_prefix: MDM-O-）、`golden.yaml`（黄金记录，slug: golden、id_prefix: MDM-G-）；删掉旧示例本体；内建快照与全部测试夹具、文档示例换成三份本体 + 从 `src/provider/testdata/categories.json` 抽的范畴记录。
 - [x] 子集扩两处：顶层收 `slug`（`[a-z][a-z0-9-]*`）与 `id_prefix`（`^MDM-[A-Z]{1,2}-$`）并按格式必填；属性类型加 `list`（本体只写 `type: list`，记录里须为非空字符串数组、元素非空）。

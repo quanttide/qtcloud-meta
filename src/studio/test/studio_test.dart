@@ -27,18 +27,18 @@ void main() {
 
     // 概览
     expect(find.text('概览'), findsWidgets);
-    expect(find.text('最近黄金记录（List golden/customer/）'), findsOneWidget);
+    expect(find.text('最近黄金记录（List golden/category/）'), findsOneWidget);
     expect(find.byKey(const ValueKey('count-golden')), findsOneWidget);
 
     // 实例
     await _goTo(tester, '实例');
     expect(find.byKey(const ValueKey('instance-search-field')), findsOneWidget);
     expect(find.text('查询结果'), findsOneWidget);
-    expect(find.text('黄金记录列表（List golden/customer/）'), findsOneWidget);
+    expect(find.text('黄金记录列表（List golden/category/）'), findsOneWidget);
 
     // 本体
     await _goTo(tester, '本体');
-    expect(find.text('文件：ontology/customer.yaml'), findsOneWidget);
+    expect(find.text('文件：ontology/category.yaml'), findsOneWidget);
     expect(find.byKey(const ValueKey('ontology-raw')), findsOneWidget);
     expect(find.text('说明：本体由人工维护；工作台只读，不提供编辑。'), findsOneWidget);
   });
@@ -46,10 +46,10 @@ void main() {
   testWidgets('概览计数从 repo 取数且标出非实时', (tester) async {
     await _pumpStudio(tester);
 
-    // 默认样例：3 条黄金记录、3 条映射、1 条 inbox、1 条隔离。
+    // 默认样例：5 条范畴黄金记录、3 条映射、1 条 inbox、1 条隔离。
     String countOf(String key) =>
         tester.widget<Text>(find.byKey(ValueKey(key))).data!;
-    expect(countOf('count-golden'), '3');
+    expect(countOf('count-golden'), '5');
     expect(countOf('count-mapping'), '3');
     expect(countOf('count-inbox'), '1');
     expect(countOf('count-quarantine'), '1');
@@ -58,10 +58,10 @@ void main() {
     // 换一份自定义 repo，计数随 repo 变，确认不是写死的。
     final now = DateTime.utc(2026, 12, 24, 10);
     final custom = SampleStudioRepo(objects: {
-      'golden/customer/index.json': SampleEntry('{}', now),
-      'golden/customer/MDM-C-000001.json': SampleEntry('{}', now),
-      'golden/customer/MDM-C-000002.json': SampleEntry('{}', now),
-      'mapping/crm/C1.json': SampleEntry('{}', now),
+      'golden/category/index.json': SampleEntry('{}', now),
+      'golden/category/MDM-F-000001.json': SampleEntry('{}', now),
+      'golden/category/MDM-F-000002.json': SampleEntry('{}', now),
+      'mapping/gallery/Report.json': SampleEntry('{}', now),
       'inbox/a.json': SampleEntry('{}', now),
       'quarantine/b.json': SampleEntry('{}', now),
       'quarantine/b.error.json': SampleEntry('{}', now),
@@ -79,7 +79,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey('instance-search-field')),
-      'MDM-C-000123',
+      'MDM-F-000001',
     );
     await tester.tap(find.byKey(const ValueKey('instance-search-button')));
     await tester.pumpAndSettle();
@@ -87,44 +87,44 @@ void main() {
     final result = tester.widget<SelectableText>(
       find.byKey(const ValueKey('search-result')),
     );
-    expect(result.data, contains('"mdm_id": "MDM-C-000123"'));
-    expect(result.data, contains('某某科技有限公司'));
+    expect(result.data, contains('"mdm_id": "MDM-F-000001"'));
+    expect(result.data, contains('Report'));
     expect(find.byKey(const ValueKey('not-found')), findsNothing);
   });
 
-  testWidgets('实例页按 credit_code 与 source_sys:source_id 搜索命中', (tester) async {
+  testWidgets('实例页按识别字段 name 与 source_sys:source_id 搜索命中', (tester) async {
     await _pumpStudio(tester);
     await _goTo(tester, '实例');
 
-    // credit_code → index.json → mdm_id
+    // name → golden/category/index.json → mdm_id
     await tester.enterText(
       find.byKey(const ValueKey('instance-search-field')),
-      '91310000MA1KYYYY',
+      'Journal',
     );
     await tester.tap(find.byKey(const ValueKey('instance-search-button')));
     await tester.pumpAndSettle();
     var result = tester.widget<SelectableText>(
       find.byKey(const ValueKey('search-result')),
     );
-    expect(result.data, contains('MDM-C-000124'));
-    expect(result.data, contains('另一家示例贸易有限公司'));
+    expect(result.data, contains('MDM-F-000002'));
+    expect(result.data, contains('日志'));
 
-    // crm:C100 → mapping/crm/C100.json → mdm_id
+    // gallery:Report → mapping/gallery/Report.json → mdm_id
     await tester.enterText(
       find.byKey(const ValueKey('instance-search-field')),
-      'crm:C100',
+      'gallery:Report',
     );
     await tester.tap(find.byKey(const ValueKey('instance-search-button')));
     await tester.pumpAndSettle();
     result = tester.widget<SelectableText>(
       find.byKey(const ValueKey('search-result')),
     );
-    expect(result.data, contains('MDM-C-000123'));
+    expect(result.data, contains('MDM-F-000001'));
 
     // 未命中显示“未找到”，不报错
     await tester.enterText(
       find.byKey(const ValueKey('instance-search-field')),
-      'MDM-C-999999',
+      'MDM-F-999999',
     );
     await tester.tap(find.byKey(const ValueKey('instance-search-button')));
     await tester.pumpAndSettle();
@@ -132,22 +132,22 @@ void main() {
     expect(find.text('未找到'), findsOneWidget);
   });
 
-  testWidgets('本体页展示 ontology/customer.yaml 原文', (tester) async {
+  testWidgets('本体页展示 ontology/category.yaml 原文', (tester) async {
     await _pumpStudio(tester);
     await _goTo(tester, '本体');
 
     final raw = tester.widget<SelectableText>(
       find.byKey(const ValueKey('ontology-raw')),
     );
-    expect(raw.data, contains('entity: 客户'));
-    expect(raw.data, contains('identity:'));
-    expect(raw.data, contains('by: credit_code'));
-    expect(raw.data, contains('name 不可为空'));
+    expect(raw.data, contains('slug: category'));
+    expect(raw.data, contains('entity: 范畴'));
+    expect(raw.data, contains('identity: {by: name, on_conflict: quarantine}'));
+    expect(raw.data, contains('label 不可为空'));
   });
 
   testWidgets('本体缺失时显示“本体文件缺失”', (tester) async {
     final repo = SampleStudioRepo(objects: {
-      'golden/customer/index.json': SampleEntry('{}', DateTime.utc(2026)),
+      'golden/category/index.json': SampleEntry('{}', DateTime.utc(2026)),
     });
     await _pumpStudio(tester, repo: repo);
     await _goTo(tester, '本体');

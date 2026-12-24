@@ -20,8 +20,8 @@ cd src/studio
 | 页 | 内容 |
 |:--|:--|
 | 概览 | 四个计数卡片（黄金记录、映射对象、Inbox 待处理、隔离区）与最近对象列表；计数来自 `ListObjects` 列举，**非实时**（页面有标注）；点「查看」只读打开对象原文。 |
-| 实例 | 三种精确查询：`mdm_id`（`MDM-C-000123`）、识别字段 `credit_code`（经 `golden/customer/index.json`）、`source_sys:source_id`（经 `mapping/{sys}/{id}.json`）；未命中显示「未找到」；下方列举 `golden/customer/`（排除 `index.json`）。 |
-| 本体 | 只读展示 `ontology/customer.yaml` 原文；文件不存在时显示「本体文件缺失」。 |
+| 实例 | 三种精确查询：`mdm_id`（`MDM-F-000001`）、识别字段 `name`（经 `golden/category/index.json`，如 `Report → MDM-F-000001`）、`source_sys:source_id`（经 `mapping/{sys}/{id}.json`）；未命中显示「未找到」；下方列举 `golden/category/`（排除 `index.json`）。 |
+| 本体 | 只读展示 `ontology/category.yaml` 原文；文件不存在时显示「本体文件缺失」。 |
 
 不进一级菜单：`inbox/`、`quarantine/`、`mapping/`（从概览与实例页进入）。顶栏「刷新」重读列举与对象。
 
@@ -29,7 +29,7 @@ cd src/studio
 
 provider 规格明确不提供同步查询 API，工作台只走文件级读面（`ListObjects`、`GET object`）。数据层是一个抽象 `StudioRepo` + 两个实现：
 
-1. **内置样例**（`lib/sample_data.dart`，默认）：不联网，含合规黄金记录、索引、映射、inbox、隔离区与本体样例；字段名与路径照 `docs/dev-guide/provider.md` 第 3–5、9 节。供 Web 构建、无凭据演示与测试使用。
+1. **内置样例**（`lib/sample_data.dart`，默认）：不联网，含元云自己的三份核心本体（范畴 `ontology/category.yaml`、本体 `ontology/ontology.yaml`、黄金记录 `ontology/golden.yaml`）与按实体 slug 分片的范畴黄金记录（`golden/category/`）、索引、映射、inbox、隔离区样例；路径口径照冻结后的 `docs/api-references/provider.md`。供 Web 构建、无凭据演示与测试使用。
 2. **对象存储（OSS/S3 兼容）**（`lib/oss_repo.dart`）：SigV4 签名的 `ListObjectsV2` 与 `GET object`。桶名与凭据走构建期 `--dart-define`（桌面/本地同法注入），变量名沿用 provider：
 
    ```bash

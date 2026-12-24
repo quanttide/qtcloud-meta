@@ -2,7 +2,7 @@
 
 量潮元云的产品站。React + TypeScript + Vite，骨架照 qtconsult 的 `src/site`。
 
-这是什么站：量潮元云是**系统的元认知工具**——写资料的 AI 没有连续的记忆，写下的资料容易概念不一致；它把「什么算一致」立成概念体系（范式、范畴、属性），再用命令行拿它照系统写下的资料。站点只讲定位、能力、三层架构与真实命令，具体方案与流程留在仓库文档里，不在这里复制。
+这是什么站：量潮元云是**事实准入层**——它决定什么可以成为事实、事实以什么符号与语义存在，不替任何人做判断；主数据（黄金记录、映射、倒排索引、隔离）配一份本体，实体按 slug 分片，元云自己的三份核心本体是范畴、本体、黄金记录。站点只讲定位、能力与边界，具体方案与流程留在仓库文档里，不在这里复制。
 
 域名：`meta.cloud.quanttide.com`
 
@@ -42,7 +42,7 @@ src/
 - `src/cli/README.md`、`src/cli/docs/`：真实命令与用法
 - `src/lite/README.md`：网页版只读展示
 
-尚未实现的东西照实标注：本体写入（L2）只有方案、录入命令还没做；主数据写入（L1）暂缓，仅保留表结构定义；studio 工作台设计定稿、未开工。
+尚未实现的东西照实标注：检索与复杂查询、并发条件写、关系推理、实时同步都在路线图的「下一版」里；studio 只读工作台已建成，构建产物未上线。
 
 ## 数据源
 
@@ -54,7 +54,7 @@ src/
 
 站点资源由 [`manifests/terraform/main.tf`](../../manifests/terraform/main.tf) 里的工具仓模块 `aliyun-static-site` 建（桶 + CDN + DNS + 私有回源 + SPA 回退 + `https_force`），起站与改动都在本地 `terraform apply -target=module.site`。`meta.cloud.quanttide.com` 是主站裸域（一层子域），证书复用 `*.cloud.quanttide.com` 泛域名，免单签。
 
-tag 形如 `site/v0.1.0-alpha.1`，版本号写在 `package.json` 与 `CHANGELOG.md`，两处一致。
+tag 形如 `site/v0.1.0-rc.1`，版本号写在 `package.json` 与 `CHANGELOG.md`，两处一致。
 
 ## 许可
 

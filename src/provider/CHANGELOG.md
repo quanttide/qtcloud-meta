@@ -10,6 +10,16 @@
 
 ## [Unreleased]
 
+## [provider/v0.1.0-rc.1] - 2026-12-24
+
+### Changed
+
+- 接口形状冻结（`0.1.0-rc` 段）：接口路径、字段、错误码全部冻结，此后只接受缺陷修复与文档改动，不再新增或变更接口：
+  - 本体按实体 slug 分片；本体子集含 `slug`（`[a-z][a-z0-9-]*`）、`id_prefix`（`^MDM-[A-Z]{1,2}-$`）、属性类型 `list` 与两类通用约束语法（`<属性> 不可为空`、`<enum属性>=<取值> 时 <属性> 必填`）；`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`。
+  - 写口两条，均需 Bearer：`POST /golden/{slug}`（按该实体本体提交，同步校验处理）与 `PUT /ontology/{slug}`（整份替换该份本体，校验请求体 slug 与路径一致）。
+  - 读面公开免鉴权：`GET /ontology`、`GET /ontology/{slug}`、`GET /golden/{slug}`、`GET /golden/{slug}/{mdm_id}`、`GET /golden/{slug}/index`、`GET /mapping/{source_sys}/{source_id}`、`GET /quarantine`、`GET /quarantine/{name}`、`GET /healthz`、`GET /version`、`GET /me`、`GET /categories`、`GET /categories/{name}`。
+- `internal/version` = `0.1.0-rc.1`。
+
 ## [provider/v0.1.0-beta.6] - 2026-12-24
 
 ### Added

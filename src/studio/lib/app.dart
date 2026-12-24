@@ -104,7 +104,7 @@ class _StudioHomeState extends State<StudioHome> {
                         const SizedBox(width: 12),
                         Flexible(
                           child: Text(
-                            '客户域 · qtcloud-meta-provider · 只读',
+                            '元云 · qtcloud-meta-provider · 只读',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),

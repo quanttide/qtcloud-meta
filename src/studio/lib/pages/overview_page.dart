@@ -7,9 +7,16 @@ import '../repo.dart';
 import '../widgets/object_dialog.dart';
 
 class OverviewPage extends StatefulWidget {
-  const OverviewPage({super.key, required this.repo});
+  const OverviewPage({
+    super.key,
+    required this.repo,
+    this.slug = 'category',
+  });
 
   final StudioRepo repo;
+
+  /// 实体 slug：黄金记录按 `golden/{slug}/` 分片。
+  final String slug;
 
   @override
   State<OverviewPage> createState() => _OverviewPageState();
@@ -76,7 +83,7 @@ class _OverviewPageState extends State<OverviewPage> {
 
   Future<_OverviewData> _load() async {
     final repo = widget.repo;
-    final goldenAll = await repo.listObjects('golden/customer/');
+    final goldenAll = await repo.listObjects('golden/${widget.slug}/');
     final mappingAll = await repo.listObjects('mapping/');
     final inboxAll = await repo.listObjects('inbox/');
     final quarantineAll = await repo.listObjects('quarantine/');
@@ -204,7 +211,7 @@ class _OverviewPageState extends State<OverviewPage> {
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 24),
-              _SectionTitle('最近黄金记录（List golden/customer/）'),
+              _SectionTitle('最近黄金记录（List golden/${widget.slug}/）'),
               if (data.recentGolden.isEmpty)
                 const _EmptyHint('暂无黄金记录')
               else

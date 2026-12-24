@@ -2,9 +2,9 @@
 
 > 写资料的 AI 没有连续的记忆，同一样东西在几处叫法不同、口径不同。qtcloud-meta（量潮元云）现行做法：**以主数据加配套本体为中心**——主数据存事实（黄金记录、源 ID 映射、倒排索引），配套本体存「什么算一致」（实体概念、识别规则、属性约束），两者都以对象存储的文件形式存在，由处理函数串行消费上游投递。
 >
-> 已上线：命令行三条子命令（范式内、范式间、属性校准，见 [CLI 文档](../src/cli/docs/index.md)）、provider（骨架 `/healthz`、`/version`、`/me` 与标准范畴只读端点 `/categories`、`/categories/{name}`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `meta.cloud.quanttide.com`、网页版只读站 `lite.meta.cloud.quanttide.com`、只读工作台（Flutter Web）。
+> 已上线：命令行三条子命令（范式内、范式间、属性校准，见 [CLI 文档](../src/cli/docs/index.md)）、provider（骨架 `/healthz`、`/version`、`/me` 与标准范畴只读端点 `/categories`、`/categories/{name}`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `meta.cloud.quanttide.com`（`site/v0.1.0-rc.1`）、网页版只读站 `lite.meta.cloud.quanttide.com`（`lite/v0.1.0-rc.1`）、只读工作台（Flutter Web，构建产物未上线，`studio/v0.1.0-rc.1`）。
 >
-> 已实现（`provider/v0.1.0-beta.1`）：主数据 + 配套本体的 MVP（单一主数据域·客户），处理经 `process` / `rebuild-index` 子命令触发；规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
+> 已实现（`provider/v0.1.0-rc.1`）：主数据 + 配套本体的 MVP（多本体按实体 slug 分片：范畴、本体、黄金记录），处理经 `process` / `rebuild-index` 子命令触发；规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
 
 ## 一、整体结构
 
@@ -26,5 +26,5 @@
 
 - [用户指南](user-guide/index.md)：从使用者角度走完主数据接入与范式分析两个过程。
 - [开发指南](dev-guide/index.md)：仓库现状、对象布局、本体文件规范、识别与合并流程、技术选型与日常维护任务。
-- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜已实现 beta.1）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（网页版只读展示工程与数据层）
-- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜已实现 beta.1）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）、[lite](api-references/lite.md)（网页版只读站消费的接口与字段）
+- 端位开发指南：[provider](dev-guide/provider.md)（基于 OSS 的主数据与本体整合规格｜已实现 rc.1）、[studio](dev-guide/studio.md)（工作台交互设计）、[cli](dev-guide/cli.md)（命令行工程）、[lite](dev-guide/lite.md)（网页版只读展示工程与数据层）
+- 接口参考：[provider](api-references/provider.md)（对象存储文件级 API 契约｜已实现 rc.1）、[studio](api-references/studio.md)（只读工作台的数据读面）、[cli](api-references/cli.md)（命令行子命令与报告字段）、[lite](api-references/lite.md)（网页版只读站消费的接口与字段）

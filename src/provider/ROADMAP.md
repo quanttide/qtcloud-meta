@@ -1,8 +1,14 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.0-beta.6` 已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按实体 slug 分片的多本体主数据 MVP（范畴、本体、黄金记录三份本体；子命令 `process <slug>` / `rebuild-index <slug>`），以及 REST 风格主数据读写口（读面公开：`/ontology`（列举）、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden/{slug}` 同步校验处理、`PUT /ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+当前版本 `0.1.0-rc.1`，接口形状已冻结。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`）、按实体 slug 分片的多本体主数据 MVP（范畴、本体、黄金记录三份本体；子命令 `process <slug>` / `rebuild-index <slug>`），以及 REST 风格主数据读写口（读面公开：`/ontology`（列举）、`/ontology/{slug}`、`/golden/{slug}`、`/golden/{slug}/{mdm_id}`、`/golden/{slug}/index`、`/mapping/{source_sys}/{source_id}`、`/quarantine`、`/quarantine/{name}`；写面 `POST /golden/{slug}` 同步校验处理、`PUT /ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
 
-## 已做（`0.1.0-beta.6`：自举多本体 + 按 slug 分片）
+## 本版：`provider/v0.1.0-rc.1`（接口形状冻结）
+
+- [x] 接口形状冻结：接口路径、字段、错误码全部冻结——本体按实体 slug 分片，写口 `POST /golden/{slug}` 与 `PUT /ontology/{slug}`（均需 Bearer），本体子集含 `slug` / `id_prefix` / `list` / 两类通用约束语法，`mdm_id` 格式 `^MDM-[A-Z]{1,2}-\d{6}$`；此后只接受缺陷修复与文档改动
+- [x] 版本与文档：`internal/version` = `0.1.0-rc.1`，CHANGELOG 新增 `provider/v0.1.0-rc.1`（与 tag `provider/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 状态标注同步
+- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
+
+## 已完成（beta 段收尾：`0.1.0-beta.6`，自举多本体 + 按 slug 分片）
 
 - [x] 本体文件新增顶层 `slug`（`[a-z][a-z0-9-]*`）与 `id_prefix`（`^MDM-[A-Z]{1,2}-$`）并纳入子集校验；`entity` 非空即可、不再硬编码；属性类型加 `list`（字符串数组、元素非空，YAML 不带 `values`）；约束改为两类通用语法（`<属性> 不可为空`、`<enum属性>=<取值> 时 <属性> 必填`），本体校验核对属性与枚举取值、记录校验执行规则，`list` 的「不可为空」＝数组非空。
 - [x] 对象布局按 slug 分片：`ontology/{slug}.yaml`、`golden/{slug}/{index.json,{mdm_id}.json}`、`counter/{slug}_seq.txt`；`mdm_id` 用该份本体 `id_prefix` + 6 位序号（`^MDM-[A-Z]{1,2}-\d{6}$`）；配置改为前缀制（`ontology_prefix`、`golden_prefix`、`mapping_prefix`、`counter_prefix`、`inbox_prefix`、`quarantine_prefix`）。
@@ -57,11 +63,11 @@
 
 - 查询能力：黄金记录同步至 ES / 数仓，提供检索与复杂查询 API（或只读工作台读面）。
 - 并发条件写：ETag / If-Match / CAS、多消费者锁、分布式锁；在线索引重建。
-- 多实体域：复制目录结构扩展产品、供应商等实体域，本体按实体拆分。
-- 关系能力：将 `relations` 升级为正式本体并接入推理能力。
+- 多实体域：已成事实——本体按实体拆分（`ontology/{slug}.yaml`）、对象键与路由按 slug 分片，加实体只加一份本体，不动代码；产品、供应商等下一个实体域照这个形状扩。
+- 写面扩展：范畴、范式、主数据的管理接口与冲突口径（待定）——黄金记录与本体已各有写口（`POST /golden/{slug}`、`PUT /ontology/{slug}`，均要 Bearer），其余对象的写入仍走对象存储文件级。
 - 模糊匹配：补充相似度算法处理无唯一码场景。
 - 实时同步：接入消息队列实现源系统变更实时入链。
-- 写面扩展：新增 / 更新 / 删除范畴、范式、主数据的管理接口与冲突口径（待定；本期服务端不提供写入 HTTP API，写入走对象存储文件级）。
+- 关系能力：将 `relations` 升级为正式本体并接入推理能力。
 
 ### 不做的事
 

@@ -1,10 +1,16 @@
 # ROADMAP — qtcloud-meta studio
 
-当前版本 `studio/v0.1.0-beta.1`：只读工作台已交付（Flutter Web，概览 / 实例 / 本体三页 + 可切换数据源）。设计见 [开发指南](../docs/dev-guide/studio.md)，只读工作台的数据读面见 [接口参考](../docs/api-references/studio.md)。
+当前版本 `studio/v0.1.0-rc.1`：只读工作台已交付（Flutter Web，概览 / 实例 / 本体三页 + 可切换数据源），构建产物未上线，版本只用 tag 记。设计见 [开发指南](../docs/dev-guide/studio.md)，只读工作台的数据读面见 [接口参考](../docs/api-references/studio.md)。`rc.1` 起接口形状冻结，版本线与其余四个端位同号。
 
-版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增，不跳 minor；只有工作台形态或字段与旧版不兼容时才升 minor。
+版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增（`alpha.N` → `beta.N` → `rc.N`），不跳 minor；只有工作台形态或字段与旧版不兼容时才升 minor。
 
-## 本版：`studio/v0.1.0-beta.1`（只读工作台，已完成）
+## 本版：`studio/v0.1.0-rc.1`（接口形状冻结，版本收口）
+
+- 接口形状冻结：黄金记录与本体路径按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/*`），核心本体为三份——范畴（`category`）、本体（`ontology`）、黄金记录（`golden`）。
+- 本应用不新增功能，只跟冻结后的接口对齐与缺陷修复；只读三页与数据源不变，构建产物仍未上线（只用 tag 记版本）。
+- [x] `pubspec.yaml` 版本 `0.1.0-beta.1` → `0.1.0-rc.1`；CHANGELOG 新增 `studio/v0.1.0-rc.1` 小节，与其余四个端位同号。
+
+## 已完成：`studio/v0.1.0-beta.1`（只读工作台，已完成）
 
 按现行草案做了三页：概览、实例、本体——都基于对象存储的文件级读面，只读，不新增服务端接口。
 
@@ -15,7 +21,7 @@
 - [x] 读面身份已定：默认内置样例；配置 `QTCLOUD_OSS_*` 凭据与桶名（`--dart-define`）则直接走对象存储文件级读面，不经 provider 新增端点。
 - [x] `flutter analyze`、`flutter test`、`flutter build web --release` 三绿。
 
-## 之后：`studio/v0.1.0-beta.2`
+## 之后：`studio/v0.1.0-rc.2`
 
 - 隔离区与 `inbox/` 的人工处理面（是否开放写操作，待定；本线默认只读）。
 - 范畴维护页：等写面（新增/更新范畴）定稿后再落，不与只读版同版。

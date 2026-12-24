@@ -4,16 +4,23 @@ import '../repo.dart';
 import '../widgets/object_dialog.dart';
 
 class OntologyPage extends StatefulWidget {
-  const OntologyPage({super.key, required this.repo});
+  const OntologyPage({
+    super.key,
+    required this.repo,
+    this.slug = 'category',
+  });
 
   final StudioRepo repo;
+
+  /// 实体 slug：本体按 `ontology/{slug}.yaml` 分片。
+  final String slug;
 
   @override
   State<OntologyPage> createState() => _OntologyPageState();
 }
 
 class _OntologyPageState extends State<OntologyPage> {
-  static const String ontologyKey = 'ontology/customer.yaml';
+  String get ontologyKey => 'ontology/${widget.slug}.yaml';
 
   late final Future<String?> _future;
 

@@ -1,18 +1,29 @@
 # ROADMAP — qtcloud-meta lite
 
-当前版本 `lite/v0.1.0-alpha.2`：量潮元云的网页版只读展示站（Vite + React + TS），已切到网关接口——首页与标准范畴（两个九宫格 18 格 + Context、Archive）全部从 `GET /qtcloud-meta/categories` 取数，带加载态、错误态（可重试）与空数据态。
+当前版本 `lite/v0.1.0-rc.1`：量潮元云的网页版只读展示站（Vite + React + TS），已切到网关接口——首页与标准范畴（两个九宫格 18 格 + Context、Archive）全部从 `GET /qtcloud-meta/categories` 取数，带加载态、错误态（可重试）与空数据态。`beta.1` 起随整仓进入 beta（首屏副标题与 `<title>`/description 对齐形式化智能口径）；`rc.1` 起接口形状冻结，版本线与其余四个端位同号。
 
-版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是 `alpha.N` 递增，不跳 minor；只有页面路由、数据结构与旧版不兼容时才升 minor。
+版本取号规则：没有破坏性变更一律走 patch 号——在 `0.1.0` 预发布线上就是预发布号递增（`alpha.N` → `beta.N` → `rc.N`），不跳 minor；只有页面路由、数据结构与旧版不兼容时才升 minor。
+
+## 本版：`lite/v0.1.0-rc.1`（接口形状冻结，版本收口）
+
+- 接口形状冻结：黄金记录与本体路径按实体 slug 分片（`ontology/{slug}.yaml`、`golden/{slug}/*`），核心本体为三份——范畴（`category`）、本体（`ontology`）、黄金记录（`golden`）。
+- 本应用不新增功能，只跟冻结后的接口对齐与缺陷修复；现行 `/categories` 读面与页面不变，本版无代码改动；版本线与其余四个端位同号。
+- [x] `npm run build`、`npm run lint`、`npm test` 三绿；CHANGELOG 新增 `lite/v0.1.0-rc.1` 小节，`package.json` 同号。
+
+## 已完成：`lite/v0.1.0-beta.1`（随整仓进入 beta）
+
+- [x] 首屏副标题与 `<title>`/description 对齐形式化智能口径（不再写「系统的元认知工具」）。
+- [x] 版本线由 alpha 提到 `0.1.0-beta.1`。
 
 ## 已完成：`lite/v0.1.0-alpha.2`（切到网关接口 + 改建网页版）
 
-- 工程从 Taro 微信小程序重建为 Vite + React + TypeScript 网页站，骨架与工具链照同仓 `src/site`；补齐 `dev` / `build` / `lint` / `test` / `preview` 脚本与 vitest + RTL 测试。
-- 新增接口入口 `src/categories.ts`（请求基址 `https://api.quanttide.com/qtcloud-meta`），页面只经它取数；基址走构建期注入 `QTCLOUD_META_PROVIDER_URL`（不带 `VITE_` 前缀），本地缺省回落到线上网关。形态与字段照 [接口参考](../../docs/api-references/lite.md)。
-- 加载态、错误态（含 404/500）与空数据态分开呈现，错误时可重试；404 只有带 `error.code = "not_found"` 才算「暂无数据」。
-- 删除内置 `src/data/category.ts` 与整个 Taro 工程；页面不硬编码 18 格的名称与中文名。
-- 发布链路：`lite/*` tag → `.github/workflows/deploy-lite.yml`，域名 `https://lite.meta.cloud.quanttide.com`。
+- [x] 工程从 Taro 微信小程序重建为 Vite + React + TypeScript 网页站，骨架与工具链照同仓 `src/site`；补齐 `dev` / `build` / `lint` / `test` / `preview` 脚本与 vitest + RTL 测试。
+- [x] 新增接口入口 `src/categories.ts`（请求基址 `https://api.quanttide.com/qtcloud-meta`），页面只经它取数；基址走构建期注入 `QTCLOUD_META_PROVIDER_URL`（不带 `VITE_` 前缀），本地缺省回落到线上网关。形态与字段照 [接口参考](../../docs/api-references/lite.md)。
+- [x] 加载态、错误态（含 404/500）与空数据态分开呈现，错误时可重试；404 只有带 `error.code = "not_found"` 才算「暂无数据」。
+- [x] 删除内置 `src/data/category.ts` 与整个 Taro 工程；页面不硬编码 18 格的名称与中文名。
+- [x] 发布链路：`lite/*` tag → `.github/workflows/deploy-lite.yml`，域名 `https://lite.meta.cloud.quanttide.com`。
 
-## 之后：`lite/v0.1.0-alpha.3`
+## 之后：`lite/v0.1.0-rc.2`
 
 - 若主数据读面（黄金记录、映射、索引）与只读工作台定稿，评估「实例只读查询」页是否入站；不在页面里做写操作。
 - 按需接 `GET /categories/{name}` 做单格详情或校验；当前展示页一次取整份，不逐格请求。

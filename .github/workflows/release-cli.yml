@@ -69,6 +69,9 @@ jobs:
             target: x86_64-pc-windows-msvc
             ext: ".exe"
     runs-on: ${{ matrix.os }}
+    # macOS runner 常排长队或被取消，别让它卡住后面的 crates.io 发布：
+    # 这一条允许失败，linux / windows 的产物照旧出，publish-crate 也不等二进制。
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     defaults:
       run:
         working-directory: src/cli
@@ -97,10 +100,15 @@ jobs:
           path: release-assets
       - name: normalize asset names
         run: |
-          mv release-assets/qtcloud-meta-x86_64-unknown-linux-gnu/qtcloud-meta release-assets/qtcloud-meta-linux-x86_64
-          mv release-assets/qtcloud-meta-aarch64-apple-darwin/qtcloud-meta release-assets/qtcloud-meta-macos-arm64
-          mv release-assets/qtcloud-meta-x86_64-pc-windows-msvc/qtcloud-meta.exe release-assets/qtcloud-meta-windows-x86_64.exe
-          chmod +x release-assets/qtcloud-meta-linux-x86_64 release-assets/qtcloud-meta-macos-arm64
+          # 缺哪个平台的产物就跳过那一行：二进制不是发布的必要条件，别为它把整条链拖红
+          [ -f release-assets/qtcloud-meta-x86_64-unknown-linux-gnu/qtcloud-meta ] && \
+            mv release-assets/qtcloud-meta-x86_64-unknown-linux-gnu/qtcloud-meta release-assets/qtcloud-meta-linux-x86_64
+          [ -f release-assets/qtcloud-meta-aarch64-apple-darwin/qtcloud-meta ] && \
+            mv release-assets/qtcloud-meta-aarch64-apple-darwin/qtcloud-meta release-assets/qtcloud-meta-macos-arm64
+          [ -f release-assets/qtcloud-meta-x86_64-pc-windows-msvc/qtcloud-meta.exe ] && \
+            mv release-assets/qtcloud-meta-x86_64-pc-windows-msvc/qtcloud-meta.exe release-assets/qtcloud-meta-windows-x86_64.exe
+          chmod +x release-assets/qtcloud-meta-linux-x86_64 release-assets/qtcloud-meta-macos-arm64 2>/dev/null || true
+          ls -l release-assets
       - name: ensure release exists
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,16 +131,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: >-
-          gh release upload "$RELEASE_TAG"
-          release-assets/qtcloud-meta-linux-x86_64
-          release-assets/qtcloud-meta-macos-arm64
-          release-assets/qtcloud-meta-windows-x86_64.exe
-          --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          # 有多少传多少：缺一个平台的产物不该让这一步红掉
+          files=()
+          for f in release-assets/qtcloud-meta-linux-x86_64 release-assets/qtcloud-meta-macos-arm64 release-assets/qtcloud-meta-windows-x86_64.exe; do
+            [ -f "$f" ] && files+=("$f")
+          done
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "没有可上传的产物，跳过"; exit 0
+          fi
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
 
   publish-crate:
     # 预发布也推 crates.io（`0.1.0-alpha.N` 是合法的 crates.io 版本）。
-    needs: [quality-gates, upload-release-assets]
+    # 只等质量门：crates.io 发布不依赖二进制产物，别让 runner 排队或产物上传把发布卡住。
+    needs: [quality-gates]
     runs-on: ubuntu-latest
     defaults:
       run:
