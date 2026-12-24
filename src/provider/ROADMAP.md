@@ -23,13 +23,10 @@
 - [x] 测试：本体子集收 `domain` 必填/格式与跨域同名 slug、路由加域段与 `/domains` 列举、跨域同名 slug 对象共存、`migrate-domain` 幂等与不注入 domain、旧无域路径 404；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
 - [x] 文档与版本：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 路由表/对象布局/环境变量同步；CHANGELOG 新增 `provider/v0.1.1-alpha.1`（写清破坏性：路径与对象键全变、旧路径不并存）；`internal/version` = `0.1.1-alpha.1`；夹具改为 `testdata/meta` 与 `testdata/pay` 两域。
 
-## 下一版：`provider/v0.1.1`（领域隔离）
+## 下一版：`provider/v0.1.1`（领域隔离，beta / rc 段）
 
-- 本体子集收顶层 `domain`（`[a-z][a-z0-9-]*`，必填）：`domain` + `slug` 唯一定位一份本体，`slug` 退成域内唯一
-- 对象键加域段：`{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`
-- 路由加域段：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`（`GET` 读、`PUT` 写）、`/domains/{domain}/golden/{slug}`（`GET` 列举、`POST` 提交）、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；新增 `GET /domains` 列域；`/healthz`、`/version`、`/me`、`/categories*` 不动
-- `migrate-domain` 子命令：按本体 `domain` 把根下旧对象搬进 `{domain}/`，重建各域索引与计数器；硬切不保兼容，CHANGELOG 写清迁移步骤
-- 先行两域：`meta`（元云自己的三份本体与 20 条范畴记录）、`pay`（支付云九份本体、38 条术语、3 条商品记录）
+- beta 段：两域数据迁移与网关路由登记已完成（见仓根 `TODO.md` 数据项）——本端位无新代码
+- rc 段：版本收口（`provider/v0.1.1-rc.1` → `provider/v0.1.1`，与其余端位同号）、观察期无阻塞缺陷、文档无旧路径残留
 - 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（判据见仓根 `TODO.md`）
 - 不做：不加租户鉴权与域级权限、不引第二套存储、不为旧路径留兼容期
 
