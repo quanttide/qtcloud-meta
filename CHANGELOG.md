@@ -1,6 +1,6 @@
 # Changelog
 
-> 组件版本记录在各组件 CHANGELOG：`src/site/CHANGELOG.md`、`src/cli/CHANGELOG.md`、`src/lite/CHANGELOG.md`、`src/studio/CHANGELOG.md`、`src/provider/CHANGELOG.md`。
+> 组件版本记录在各组件 CHANGELOG：`src/site/CHANGELOG.md`、`src/cli/CHANGELOG.md`、`src/lite/CHANGELOG.md`、`src/studio/CHANGELOG.md`、`src/provider/CHANGELOG.md`、`assets/skills/CHANGELOG.md`。
 
 ## [Unreleased]
 
