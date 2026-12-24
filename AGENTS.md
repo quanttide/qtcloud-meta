@@ -19,7 +19,8 @@ qtcloud-meta 是量潮元云的应用仓：元云以主数据加配套本体为�
 
 - provider：`cd src/provider && go build ./... && go vet ./... && go test ./...`；`gofmt -l .` 空。
 - site：`cd src/site && npm run build && npm run lint && npm test`。
-- 发布按端位打标签（`provider/v*`、`site/v*`、`cli/v*`、`lite/v*`、`studio/v*`）；不 commit、不 push、不打标签是默认，除非本轮明确要发版。
+- 发布按端位打标签（`provider/v*`、`site/v*`、`cli/v*`、`lite/v*`、`studio/v*`）；标签只在发版时打，平时不凭空打。
+- 每次更新以后提交到云端：一轮更新做完（代码、文档、版本与 CHANGELOG 同步、验证通过）即 commit 并 push，不把改动留在本地；子模块指针逐层更新到父仓与根仓。
 - 密钥只经环境变量（`QTCLOUD_META_*`、`QTCLOUD_OSS_*`）；`terraform.tfvars` 不入库。
 - `api.quanttide.com/qtcloud-meta/*` 的路由登记表在范畴仓，改本仓代码不会让它出现在网关。
 
