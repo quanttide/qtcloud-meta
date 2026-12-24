@@ -15,8 +15,16 @@
 技能不随 CLI 二进制分发，以本仓 `assets/skills/` 为正本：
 
 - 命令行：`cargo install qtcloud-meta-cli`，装完得到 `qtcloud-meta`
-- Hermes：把技能目录复制到 `~/.hermes/skills/knowledge-work/qtcloud-meta/`
-- 其它 agent（Zed 等）：把技能目录放到 `~/.agents/skills/qtcloud-meta/`
+- 系统公共目录（Zed 等共用）：把技能目录放到 `~/.agents/skills/qtcloud-meta/`
+- Hermes：推荐直接扫描公共目录——在 `~/.hermes/config.yaml` 的 `skills` 节加（同名技能本地 `~/.hermes/skills/` 优先、会遮蔽公共目录版本，要让公共目录生效就先移走本地同名副本）：
+
+  ```yaml
+  skills:
+    external_dirs:
+      - ~/.agents/skills
+  ```
+
+  也可不配公共目录，直接把技能目录复制到 `~/.hermes/skills/knowledge-work/qtcloud-meta/`。
 
 ## 边界
 
