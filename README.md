@@ -7,6 +7,7 @@
 - 用户指南：[事实基础视角](docs/user-guide/index.md)
 - 开发指南：[仓库现状、对象布局与规格](docs/dev-guide/index.md)
 - 命令行：[CLI 文档](src/cli/docs/index.md)
+- 用户技能：[assets/skills/qtcloud-meta](assets/skills/qtcloud-meta/SKILL.md)（`qtcloud-meta` 命令行配套技能：查、校、改本体与黄金记录，出分析报告）
 - 对外介绍页：[site](src/site/)（`https://meta.cloud.quanttide.com`）
 - 网页版只读展示：[lite](src/lite/)（`https://lite.meta.cloud.quanttide.com`，数据读 `/categories` 接口；元云元数据、不属任何域）
 - 只读工作台：[studio](src/studio/)（Flutter Web 三页，按域选择 `meta` / `pay`；构建产物未上线）
