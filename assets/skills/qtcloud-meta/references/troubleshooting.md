@@ -76,4 +76,4 @@
 - `QTCLOUD_META_API_BASE_URL` 可指向本地或测试网关；改它同时影响写口与读面请求地址及凭据节键。
 - `QTCLOUD_CREDENTIALS` 可指向别的凭据文件；默认 `~/.config/quanttide/credentials.json`。
 - 本技能只走 CLI：不直接读写对象存储、不手写 curl / REST 请求、不改服务端代码、不登记网关、不发版。
-- 版本查询：`qtcloud-meta --version` 打印 `qtcloud-meta {版本}`（本技能口径为 `0.1.1-rc.1`）。
+- 版本查询：`qtcloud-meta --version` 打印 `qtcloud-meta {版本}`（本技能口径为 `0.1.1`）。

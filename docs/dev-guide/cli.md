@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.1-rc.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`，路径一律带域段 `/domains/{domain}/…`）；四条分析/本体校验命令，外加 `ontology update` 本体写入（本地预检与 `--dry-run`）、`ontology list` / `ontology get`、`golden validate`（黄金记录与 `--pending` 待判数据）、`golden create`、`golden list` / `golden get` / `golden index`、`mapping get`、`quarantine list` / `quarantine get`、`whoami` 与 `--version`；三份自举本体（category / ontology / golden）内建快照，提交后处理与服务端本体校验都在服务端完成，本体写入只有整份替换（无审批流），`between` 拆分尚未实现；判据与 provider 共用 `fixtures/conformance/` 夹具
+状态 已实现并发布 0.1.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`，路径一律带域段 `/domains/{domain}/…`）；四条分析/本体校验命令，外加 `ontology update` 本体写入（本地预检与 `--dry-run`）、`ontology list` / `ontology get`、`golden validate`（黄金记录与 `--pending` 待判数据）、`golden create`、`golden list` / `golden get` / `golden index`、`mapping get`、`quarantine list` / `quarantine get`、`whoami` 与 `--version`；三份自举本体（category / ontology / golden）内建快照，提交后处理与服务端本体校验都在服务端完成，本体写入只有整份替换（无审批流），`between` 拆分尚未实现；判据与 provider 共用 `fixtures/conformance/` 夹具
 工程位置 `src/cli/`
 事实源 `src/cli/src/` 源码与 `src/cli/Cargo.toml`；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应接口参考 [api-references/cli.md](../api-references/cli.md)

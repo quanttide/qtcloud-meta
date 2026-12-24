@@ -96,7 +96,7 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 - [x] 只改缺陷与文档；域路径、字段、错误码冻结（`provider/v0.1.1-rc.1`、`cli/v0.1.1-rc.1` 起宣布冻结）
 - [x] 各端位 CHANGELOG 收口到 `0.1.1-rc.1`，版本号与 tag 三处同号（provider / cli / site / lite / studio）
 - [x] rc.1 发布验证：五个端位 tag 逐个 push 后流水线起；provider `/version` = `0.1.1-rc.1`、`/domains` 两域与网关 `golden?limit=2` 回读通过、`Deploy Site` / `Deploy Lite` 成功；`release-cli` 绿、crates.io `0.1.1-rc.1` 200、GitHub Release `cli/v0.1.1-rc.1`（prerelease）含 linux/windows 资产
-- [ ] 观察期无阻塞缺陷（口径同 0.1.0 rc 段：线上不可用、版本不同号、写口鉴权漏或写成功读不回、文档把没做写成已做）
+- [x] 观察期无阻塞缺陷（用户拍板不等观察期，provider 与 cli 直接发正式版；口径同 0.1.0 rc 段：线上不可用、版本不同号、写口鉴权漏或写成功读不回、文档把没做写成已做）
 - [x] 用户技能反推的缺陷已录两端位 ROADMAP（`src/provider/ROADMAP.md`、`src/cli/ROADMAP.md`「已知缺陷」）并分流；rc 段可修项已在 `0.1.1-beta.1` 补齐：
   - [x] rc 段可修（不改服务端路径/字段/错误码、不破既有命令语义）：cli `--version`；`golden validate --pending` 待判模式与外壳/属性/约束校验；`golden validate --domain/--entity` 只读取本体与缺省本体提示；补齐 cli 只读命令（`golden list/get/index`、`mapping get`、`quarantine list/get`，解决写成功读不回与隔离不可见）；`--examples-dir` 显式表目录；provider/cli 共享 `fixtures/conformance/` 一致性夹具（拓出并修掉 `list` 属性带 `values`/`pattern` 的判据缺口）
   - [x] 边界已定：`ontology update` 提交前本地完整校验与 `--dry-run` 已落（服务端仍同口径再验）；`golden create` 保持默认不自动本地校验（服务端验收不变），提交前预检由 `golden validate --pending --domain/--entity` 提供
@@ -104,5 +104,6 @@ slug 现在全域唯一：支付云建了 `order` 本体，课堂云、众包云
 
 ### 正式版 `0.1.1`
 
-- [ ] 五个端位 tag + 主仓 `v0.1.1`；线上回读（`/version` 同号、`/domains` 与两域读口通）
-- [ ] 平台仓应用表与根 CHANGELOG 收口
+- [x] provider 与 cli 正式 tag `provider/v0.1.1`、`cli/v0.1.1`；线上回读（provider `/version` = `0.1.1`、`/domains` 与两域读口通；crates.io `qtcloud-meta-cli 0.1.1` 与 GitHub Release 资产齐）
+- [ ] site / lite / studio 正式 tag `v0.1.1` 与主仓 `v0.1.1`（本轮未发，仍 `0.1.1-rc.1`，待三端位收口）
+- [x] 平台仓应用表（`cli/v0.1.1`）与根 CHANGELOG 收口

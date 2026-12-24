@@ -1,15 +1,21 @@
 # ROADMAP — qtcloud-meta cli
 
-当前版本 `0.1.1-rc.1`，接口形状已冻结（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`；路径全部带域段 `/domains/{domain}/…`）：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`（本地预检与 `--dry-run`）、本体读取 `ontology list` / `ontology get`、黄金记录/待判校验 `golden validate`（`--pending`、`--domain/--entity`）、黄金记录提交 `golden create`、只读 `golden list/get/index`、`mapping get`、`quarantine list/get`、账号查询 `whoami` 与 `--version`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入先在本地同口径校验再整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
+当前版本 `0.1.1`，接口形状已冻结（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`；路径全部带域段 `/domains/{domain}/…`）：四条分析/本体校验子命令 `paradigm within`、`paradigm between`、`property calibrate`、`ontology validate`，外加本体写入 `ontology update`（本地预检与 `--dry-run`）、本体读取 `ontology list` / `ontology get`、黄金记录/待判校验 `golden validate`（`--pending`、`--domain/--entity`）、黄金记录提交 `golden create`、只读 `golden list/get/index`、`mapping get`、`quarantine list/get`、账号查询 `whoami` 与 `--version`；校验与账号查询只读本地/网关返回事实、不做裁决、规则写死、不调 LLM，提交命令只把待判数据送到 provider，本体写入先在本地同口径校验再整份送到 provider，校验、合并、进隔离、索引与本体生效都由服务端完成。工程与接口见 [开发指南](../docs/dev-guide/cli.md) 与 [接口参考](../docs/api-references/cli.md)。
 
 版本取号规则：没有破坏性变更一律走 patch 号——同段内递增，不跳 minor；段间（`alpha` → `beta` → `rc` → 正式版）按仓根 `TODO.md` 的判据晋级。只有子命令名、参数或报告字段与旧版不兼容时才升 minor。
 
-## 本版：`cli/v0.1.1-rc.1`（领域隔离，rc 段）
+## 本版：`cli/v0.1.1`（领域隔离，正式版）
+
+- [x] 正式版发布：`Cargo.toml` / `Cargo.lock` → `0.1.1`；CHANGELOG 新增 `## [0.1.1] - 2026-12-24`（与 tag `cli/v0.1.1` 三处同号）；`validate-version.sh` / `validate-changelog.sh` 均过
+- [x] 发布验证：`cli/v0.1.1` 推 tag 后 `release-cli` 流水线绿、crates.io `0.1.1` 存在、GitHub Release 含 linux/windows 两平台资产
+- [x] 文档状态标注同步到 `0.1.1`
+- [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
+
+## 已完成（`cli/v0.1.1-rc.1`：领域隔离，rc 段）
 
 - [x] 接口形状冻结：命令面、子命令参数与报告字段自 rc.1 起冻结（含 beta.1 新增 `--version`、`golden validate --pending/--domain/--entity`、只读命令 `golden list/get/index` / `mapping get` / `quarantine list/get`、`--examples-dir`、`ontology update --dry-run`）；此后只收缺陷与文档
 - [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.1-rc.1`；CHANGELOG 新增 `## [0.1.1-rc.1] - 2026-12-24`；README、开发指南、接口参考、总览与用户指南状态标注同步
 - [x] 发布验证：`cli/v0.1.1-rc.1` 推 tag 后 `release-cli` 流水线绿、crates.io `0.1.1-rc.1` 存在、GitHub Release（prerelease）含 linux/windows 两平台资产
-- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
 
 ## 已完成（`cli/v0.1.1-beta.1`：领域隔离，beta 段补齐缺陷）
 
@@ -38,10 +44,9 @@
 - [x] 版本与文档：`Cargo.toml` / `Cargo.lock` → `0.1.0-rc.1`，CHANGELOG 新增 `## [0.1.0-rc.1] - 2026-12-24`（与 tag `cli/v0.1.0-rc.1` 三处同号）；`docs/dev-guide/cli.md`、`docs/api-references/cli.md`、`src/cli/README.md` 状态标注同步；`validate-version.sh` / `validate-changelog.sh` 均过
 - [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
 
-## 下一版：`cli/v0.1.1`（领域隔离，正式版）
+## 已完成（`cli/v0.1.1`：领域隔离，用户技能反推缺陷收口）
 
-- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`
-- 终态 `0.1.1` 待观察期无阻塞缺陷与五端位同号后收口；`0.1.1-rc.1` 起命令面与报告字段冻结
+- [x] 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`；命令面与报告字段自 `0.1.1-rc.1` 起冻结
 - 缺陷清单（从用户技能 `assets/skills/qtcloud-meta` 的绕法反推；rc 段可修项已在 beta.1 收口，未完成项排下一版）：
   - [x] 版本不可查：没有 `--version`，也没有 `version` 子命令，技能只能写死版本并让用户以 `--help` 为准；已补 clap `--version` 输出版本，加 `tests/version_cli.rs`。
   - [x] `golden validate` 只校成型黄金记录，不校待判数据（技能只能写「别拿它校待判数据」）：已补 `--pending` 待判模式，本地按本体校外壳、必填、类型、枚举、`pattern`、`list`、约束（报告切待判口径，`results.golden.pending`）；`golden create` 仍以服务端验收为准，提交前预检用 `golden validate --pending --domain/--entity`。

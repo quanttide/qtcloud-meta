@@ -1,6 +1,6 @@
 # ROADMAP — qtcloud-meta provider
 
-当前版本 `0.1.1-rc.1`，接口形状已冻结（领域隔离线 rc 段）。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`，元云元数据、不属域）、按领域隔离的多本体主数据（本体顶层必填 `domain`，`domain` + `slug` 唯一定位一份本体；对象键 `{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`；子命令 `process <domain> <slug>` / `rebuild-index <domain> <slug>` / `migrate-domain`），以及按域隔离的 REST 读写口（`GET /domains`；读面公开：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`、`/domains/{domain}/golden/{slug}`、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；写面 `POST /domains/{domain}/golden/{slug}` 同步校验处理、`PUT /domains/{domain}/ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
+当前版本 `0.1.1`，接口形状已冻结（领域隔离线正式版）。已交付服务骨架、身份回查（`/healthz`、`/version`、`/me`）、标准范畴只读端点（`/categories`、`/categories/{name}`，元云元数据、不属域）、按领域隔离的多本体主数据（本体顶层必填 `domain`，`domain` + `slug` 唯一定位一份本体；对象键 `{domain}/ontology/{slug}.yaml`、`{domain}/golden/{slug}/…`、`{domain}/mapping/{source_sys}/{source_id}.json`、`{domain}/counter/{slug}_seq.txt`、`{domain}/quarantine/…`；子命令 `process <domain> <slug>` / `rebuild-index <domain> <slug>` / `migrate-domain`），以及按域隔离的 REST 读写口（`GET /domains`；读面公开：`/domains/{domain}/ontology`（列举）、`/domains/{domain}/ontology/{slug}`、`/domains/{domain}/golden/{slug}`、`/domains/{domain}/golden/{slug}/{mdm_id}`、`/domains/{domain}/golden/{slug}/index`、`/domains/{domain}/mapping/{source_sys}/{source_id}`、`/domains/{domain}/quarantine`、`/domains/{domain}/quarantine/{name}`；写面 `POST /domains/{domain}/golden/{slug}` 同步校验处理、`PUT /domains/{domain}/ontology/{slug}` 按本体子集校验后整份替换该份本体，均需 Bearer）。数据面仍是对象存储里的那些对象，REST 是它们之上的读写口。
 
 ## 已完成（`provider/v0.1.0`：正式版，已发）
 
@@ -23,12 +23,18 @@
 - [x] 测试：本体子集收 `domain` 必填/格式与跨域同名 slug、路由加域段与 `/domains` 列举、跨域同名 slug 对象共存、`migrate-domain` 幂等与不注入 domain、旧无域路径 404；`gofmt -l .` 空、`go build`/`go vet`/`go test ./... -count=1` 全绿。
 - [x] 文档与版本：`docs/dev-guide/provider.md`、`docs/api-references/provider.md`、README 路由表/对象布局/环境变量同步；CHANGELOG 新增 `provider/v0.1.1-alpha.1`（写清破坏性：路径与对象键全变、旧路径不并存）；`internal/version` = `0.1.1-alpha.1`；夹具改为 `testdata/meta` 与 `testdata/pay` 两域。
 
-## 本版：`provider/v0.1.1-rc.1`（领域隔离，rc 段）
+## 本版：`provider/v0.1.1`（领域隔离，正式版）
+
+- [x] 正式版发布：`internal/version` = `0.1.1`；CHANGELOG 新增 `provider/v0.1.1`（与 tag `provider/v0.1.1` 三处同号）
+- [x] 发布验证：`provider/v0.1.1` 部署成功，线上 `/version` = `0.1.1`、`/domains` 两域与网关 `golden?limit=2` 回读通过
+- [x] 文档状态标注同步到 `0.1.1`
+- [x] 观察期无阻塞缺陷（用户拍板不等观察期，直接发正式版）
+
+## 已完成（`provider/v0.1.1-rc.1`：领域隔离，rc 段）
 
 - [x] 接口形状冻结：域路径、字段、错误码自 rc.1 起冻结；接口与 beta.1 一致、无新接口；beta.1 的 `list` 属性拒 `pattern` 与共享一致性夹具收口
 - [x] 版本与文档：`internal/version` = `0.1.1-rc.1`；CHANGELOG 新增 `provider/v0.1.1-rc.1`；README、开发指南、接口参考、总览与用户指南状态标注同步
 - [x] 发布验证：`provider/v0.1.1-rc.1` 部署成功，线上 `/version` 同号、`/domains` 两域与网关 `golden?limit=2` 回读通过
-- [ ] 观察期无阻塞缺陷（rc 观察期内跟踪）
 
 ## 已完成（`provider/v0.1.1-beta.1`：领域隔离，beta 段补齐缺陷）
 
@@ -38,10 +44,8 @@
 - [x] CHANGELOG 补 `provider/v0.1.1-beta.1` 小节（Added / Changed）；README、开发指南、接口参考、总览与用户指南同步
 - [x] beta 验证一轮：`provider/v0.1.1-beta.1` 已推 tag 并部署，线上 `/version` 同号、两域读口与 `/domains` 回读通过
 
-## 下一版：`provider/v0.1.1`（领域隔离，正式版）
+## 已知缺陷（`provider/v0.1.1` 后下一版）
 
-- 正式版：版本收口（`provider/v0.1.1-rc.1` → `provider/v0.1.1`，与其余端位同号）、观察期无阻塞缺陷、文档无旧路径残留
-- 版本线：`0.1.1-alpha.1` → `0.1.1-beta.1` → `0.1.1-rc.1` → `0.1.1`（判据见仓根 `TODO.md`）
 - 不做：不加租户鉴权与域级权限、不引第二套存储、不为旧路径留兼容期
 - 已知缺陷（从用户技能 `assets/skills/qtcloud-meta` 的绕法反推；rc 段只收不改接口/字段/错误码的项）：
   - [x] rc 段可修——判据双实现一致性夹具：已建 `fixtures/conformance/`（本体 + 变异用例 + 待判数据），Go `internal/mdm/conformance_test.go` 与 Rust `tests/conformance_cli.rs` 同跑；夹具拓出 `list` 属性带 `values`/`pattern` 不应通过的缺口，provider 已补拒 `list+pattern`（`list+values` 原已拒）。

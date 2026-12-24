@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [skills/v0.1.0-beta.1] - 2026-12-24
+
+口径对齐 CLI `0.1.1` 正式版（领域隔离）：内容与 alpha.2 一致（随 CLI 正式版无新增命令面），随正式版晋级 beta。
+
+### Changed
+
+- `SKILL.md`、`references/troubleshooting.md`、`assets/skills/README.md` 状态口径：CLI `0.1.1`（正式版）；技能版本 `skills/v0.1.0-beta.1`
+
 ## [skills/v0.1.0-alpha.2] - 2026-12-24
 
 口径对齐 CLI `0.1.1-rc.1`（rc 段）：技能从 alpha.1 的 beta.1 口径刷新到 rc.1，补上 beta.1 新增命令与约束。

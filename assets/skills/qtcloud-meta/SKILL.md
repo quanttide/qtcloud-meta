@@ -121,5 +121,5 @@ qtcloud-meta property calibrate <YAML文件...> [--format md|json] [--out <路�
 
 ## 事实源
 
-- 命令、字段、报告、错误码以 `docs/api-references/cli.md` 与 `src/cli/README.md` 为准；本技能按 CLI `0.1.1`（当前 `0.1.1-rc.1`，领域隔离）写，现场以 `qtcloud-meta <命令> --help` 为准。
+- 命令、字段、报告、错误码以 `docs/api-references/cli.md` 与 `src/cli/README.md` 为准；本技能按 CLI `0.1.1`（当前 `0.1.1`，领域隔离）写，现场以 `qtcloud-meta <命令> --help` 为准。
 - 深入写法：`references/ontology.md`（本体规范与改本体）、`references/golden.md`（待判数据与黄金记录）、`references/analysis.md`（分析报告）、`references/troubleshooting.md`（认证与错误处置）。

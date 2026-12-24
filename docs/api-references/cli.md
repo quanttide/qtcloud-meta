@@ -2,7 +2,7 @@
 
 项 内容
 端位 cli（命令名 `qtcloud-meta`，包名 `qtcloud-meta-cli`）
-状态 已实现并发布 0.1.1-rc.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）；四条分析/本体校验命令，外加本体写入/读列表/读原文 `ontology update` / `ontology list` / `ontology get`、黄金记录校验/提交/只读 `golden validate` / `golden create` / `golden list` / `golden get` / `golden index`、映射与隔离区只读 `mapping get` / `quarantine list` / `quarantine get`、`whoami` 账号查询与 `--version` 版本查询可用；提交后的校验、合并、进隔离与索引和服务端本体校验都在服务端完成
+状态 已实现并发布 0.1.1（领域隔离：元云自己的域名是 `meta`，支付云是 `pay`）；四条分析/本体校验命令，外加本体写入/读列表/读原文 `ontology update` / `ontology list` / `ontology get`、黄金记录校验/提交/只读 `golden validate` / `golden create` / `golden list` / `golden get` / `golden index`、映射与隔离区只读 `mapping get` / `quarantine list` / `quarantine get`、`whoami` 账号查询与 `--version` 版本查询可用；提交后的校验、合并、进隔离与索引和服务端本体校验都在服务端完成
 接口类型 本地命令行；分析与 `golden validate` 默认纯本地计算，`golden validate --domain/--entity` 只读向服务端取本体，`--pending` 校待判数据外壳；`golden create` 按域与实体 slug 逐条 `POST` 网关 `/domains/{domain}/golden/{slug}` 提交待判数据；`ontology update` 先在本地按本体子集校验（`--dry-run` 只预检不取令牌不发请求），再按文件内 `domain` + `slug` 把本体原文整份 `PUT` 到网关 `/domains/{domain}/ontology/{slug}`；只读命令 `ontology list` / `ontology get`、`golden list` / `golden get` / `golden index`、`mapping get`、`quarantine list` / `quarantine get` 查网关对应读口；`whoami` 只读查网关 `/me`；`--version` 打印包版本
 事实源 `src/cli/src/main.rs`、`src/cli/src/{golden,golden_create,golden_read,mapping_read,quarantine_read,ontology_update,ontology_read,whoami}.rs` 与 `src/cli/src/paradigm/` 代码、`fixtures/conformance/` 共享夹具；详细篇见 `src/cli/docs/`（现行细节篇，均标 `clarifying` 过程稿）
 对应开发指南 [dev-guide/cli.md](../dev-guide/cli.md)
@@ -707,7 +707,7 @@ Markdown 版式分派：`results.golden` 有值出黄金记录校验版（`pendi
 | `--dry-run` | `ontology update` | 做完本地文件读取、domain/slug 与本体子集校验后停：不取令牌、不发请求，打印 `预检通过（未写入）：{domain}/ontology/{slug}.yaml` |
 | `--limit <N>` | `golden list` | 正整数，拼成 `?limit=N` 截断条数 |
 | 无开关 | `whoami` | 无位置参数、无开关；只读查网关 `/me` 打印账号 JSON |
-| `--version` | 全局 | 打印 `qtcloud-meta {Cargo 包版本}`（如 `qtcloud-meta 0.1.1-rc.1`） |
+| `--version` | 全局 | 打印 `qtcloud-meta {Cargo 包版本}`（如 `qtcloud-meta 0.1.1`） |
 | `--entity <slug>` | `golden create`、`golden list`、`golden get`、`golden index` | `golden create` 必填，与 `--domain` 一起决定 `POST /domains/{domain}/golden/{slug}` 路由；只读命令也必填，决定 GET 路径；不传在本地报错并列出可用 slug（`category`、`ontology`、`golden`） |
 | `--domain <domain>` | `golden create`、`golden list/get/index`、`mapping get`、`quarantine list/get`、`ontology get` | 写口与所有读口必填（`ontology list` 可省）；不传在本地报错并列出可用域（`meta`、`pay`）；`golden create` 与 `--entity` 决定路由 |
 | `--domain <domain>` | `ontology list` | 可选；不给时 GET `/domains` 列全部域，给了则 GET `/domains/{domain}/ontology` 只列该域本体 |
