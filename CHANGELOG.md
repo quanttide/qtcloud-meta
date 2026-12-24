@@ -8,11 +8,13 @@
 
 - 用户技能 `assets/skills/qtcloud-meta` 刷新到 CLI `0.1.1-rc.1` 口径：补 `--version`、`golden validate --pending` 与 `--domain/--entity`、`golden list/get/index` / `mapping get` / `quarantine list/get` 只读回读、`ontology update` 本地完整校验与 `--dry-run`、`--examples-dir`；发布 `skills/v0.1.0-alpha.2`
 - provider 与 cli 发布 `0.1.1` 正式版（领域隔离）：`provider/v0.1.1`、`cli/v0.1.1`；线上 `/version` = `0.1.1`、crates.io `qtcloud-meta-cli 0.1.1` 与 GitHub Release 资产齐
+- site、lite、studio 发布 `0.1.1` 正式版：`site/v0.1.1`、`lite/v0.1.1`、`studio/v0.1.1`；站点与 lite 部署成功、线上 200；studio 构建产物未上线（只以 tag 记版本）
+- 主仓正式 tag `v0.1.1` 与 GitHub Release
 - 用户技能随 CLI 正式版晋级 `skills/v0.1.0-beta.1`（口径同 CLI `0.1.1`）
 
 ### 说明
 
-- 本轮仅 provider 与 cli 发 `0.1.1` 正式版；site / lite / studio 仍 `0.1.1-rc.1`，未随本轮发正式版、未打 `v0.1.1` tag，主仓也未打 `v0.1.1`（待三端位收口）
+- 五端位与主仓均已同号 `0.1.1`；studio 构建产物上线仍未做（站点桶与发版流水线待建，见 TODO）
 - 文档补充：多端位同号标签需逐个或分次 push（一次 push 超过 3 个标签 GitHub Actions 不触发 workflow，记入 `CONTRIBUTING.md` 与 `docs/dev-guide/cli.md`）；`0.1.1-rc.1` 发布验证回读记录补入 `TODO.md` 与 provider / cli 端位 `ROADMAP.md`
 
 ## [0.1.0] - 2026-12-24

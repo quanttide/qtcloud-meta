@@ -2,7 +2,7 @@
 
 > 写资料的 AI 没有连续的记忆，同一样东西在几处叫法不同、口径不同。qtcloud-meta（量潮元云）现行做法：**以主数据加配套本体为中心**——主数据存事实（黄金记录、源 ID 映射、倒排索引），配套本体存「什么算一致」（实体概念、识别规则、属性约束），两者都以对象存储的文件形式存在，由处理函数串行消费上游投递。
 >
-> 已实现并发布：命令行（三条分析子命令与本体校验/读写、黄金记录/待判数据校验与提交、黄金记录/索引/映射/隔离区只读、账号查询与 `--version`，`cli/v0.1.1`，见 [CLI 文档](../src/cli/docs/index.md)）、provider（领域隔离的主数据 + 配套本体读写面 `GET /domains` 与 `/domains/{domain}/…`，加上 `/healthz`、`/version`、`/me`、`/categories*`；`provider/v0.1.1`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `https://meta.cloud.quanttide.com`（`site/v0.1.1-rc.1`）、网页版只读站 `https://lite.meta.cloud.quanttide.com`（`lite/v0.1.1-rc.1`）、只读工作台（Flutter Web，按域选择 `meta` / `pay`，构建产物未上线，`studio/v0.1.1-rc.1`）。
+> 已实现并发布：命令行（三条分析子命令与本体校验/读写、黄金记录/待判数据校验与提交、黄金记录/索引/映射/隔离区只读、账号查询与 `--version`，`cli/v0.1.1`，见 [CLI 文档](../src/cli/docs/index.md)）、provider（领域隔离的主数据 + 配套本体读写面 `GET /domains` 与 `/domains/{domain}/…`，加上 `/healthz`、`/version`、`/me`、`/categories*`；`provider/v0.1.1`，经 `https://api.quanttide.com/qtcloud-meta`）、介绍页 `https://meta.cloud.quanttide.com`（`site/v0.1.1`）、网页版只读站 `https://lite.meta.cloud.quanttide.com`（`lite/v0.1.1`）、只读工作台（Flutter Web，按域选择 `meta` / `pay`，构建产物未上线，`studio/v0.1.1`）。
 >
 > 领域隔离（`0.1.1` 线）：对象键与接口路径首段是域（`domain`），`slug` 只在域内唯一；已入 `meta`（元云自己：范畴、本体、黄金记录三份本体 + 20 条范畴记录）与 `pay`（支付云：九份本体 + 38 条术语 + 3 条商品记录）两域；规格见[开发指南·provider](dev-guide/provider.md)、接口见[接口参考·provider](api-references/provider.md)。
 

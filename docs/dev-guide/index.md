@@ -12,7 +12,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 |:--|:--|:--|:--|
 | site | `src/site` | 已上线（Vite + React + TS）；介绍页说明域隔离与两域现状 | `https://meta.cloud.quanttide.com`，见 [site README](../../src/site/README.md) |
 | lite | `src/lite` | 已发版（Vite + React + TS）；只读展示：首页 + 标准范畴，数据读 `/categories` 接口（元云元数据、不属域） | 网页版只读站，见 [lite README](../../src/lite/README.md) |
-| studio | `src/studio` | 已建成（`0.1.1-rc.1`，Flutter Web 只读工作台，三页，按域选择 `meta` / `pay`）；构建产物未上线 | [studio 交互设计](studio.md)、[studio 数据读面](../api-references/studio.md)，见 [studio README](../../src/studio/README.md) |
+| studio | `src/studio` | 已建成（`0.1.1`，Flutter Web 只读工作台，三页，按域选择 `meta` / `pay`）；构建产物未上线 | [studio 交互设计](studio.md)、[studio 数据读面](../api-references/studio.md)，见 [studio README](../../src/studio/README.md) |
 | cli | `src/cli` | 已发布 `0.1.1`；本体校验/读写、黄金记录校验/提交、账号查询与三条分析命令可用 | 命令行，见 [CLI 文档](../../src/cli/docs/index.md) |
 | provider | `src/provider` | 已发布 `provider/v0.1.1`；领域隔离的主数据 + 配套本体读写面（`/domains`、`/domains/{domain}/…`）与 `/healthz`、`/version`、`/me`、`/categories*` | 见 [provider README](../../src/provider/README.md) |
 
@@ -27,7 +27,7 @@ qtcloud-meta（量潮元云）位于 `domains/quanttide-meta/apps/qtcloud-meta`�
 - `docs/dev-guide/provider.md` / `docs/api-references/provider.md`：基于对象存储的主数据与本体规格，以及它们之上的 REST 读写口（**已实现，`provider/v0.1.1`，领域隔离**），是主数据线的事实源；
 - `src/cli/`：已实现的命令行工程与它的文档（`src/cli/docs/`），见 [CLI 文档](../../src/cli/docs/index.md)；
 - `docs/dev-guide/cli.md` / `docs/api-references/cli.md`：命令行工程与子命令参考；
-- `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页）；只读三页已建成（`0.1.1-rc.1`）；
+- `docs/dev-guide/studio.md`：元数据工作台（studio）的交互设计——侧边导航壳、归属原则与三个分区（含范畴维护页）；只读三页已建成（`0.1.1`）；
 - `docs/api-references/studio.md`：只读工作台的数据读面（概览、实例、本体），按域选择 `meta` / `pay`；
 - `docs/dev-guide/lite.md` / `docs/api-references/lite.md`：网页版只读站工程与它消费的接口；
 - `src/lite/`：网页版只读展示站（Vite + React + TS），带自己的 README 与 CHANGELOG，发布 tag `lite/vX.Y.Z`；构建产物 `dist/` 不入库；
